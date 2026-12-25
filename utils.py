@@ -608,7 +608,11 @@ def skinclub(driver, row, case_slug="lvl-3", site_id=1, use_cookies_file=True, s
 
         if use_cookies_file and not _get_cookie_value(driver, "act"):
             if load_cookies(driver, "cookies_skinclub.pkl"):
-                sleep(5)
+                # Aguarda o frontend do Skin.Club renovar o cookie 'act' (30min) usando 'rft' (100 dias)
+                for _ in range(15):
+                    if _get_cookie_value(driver, "act"):
+                        break
+                    sleep(1)
 
         get_headers = _skinclub_headers(driver, is_post=False)
         post_headers = _skinclub_headers(driver, is_post=True)
