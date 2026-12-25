@@ -23,9 +23,9 @@ jobs:
         uses: actions/cache@v4
         with:
           path: my_inventory.db
-          key: bot-skins-db-${{ github.run_id }}
+          key: bot-skins-db-v2-${{ github.run_id }}
           restore-keys: |
-            bot-skins-db-
+            bot-skins-db-v2-
 
       - name: Install Chrome & Xvfb
         run: |
@@ -50,13 +50,49 @@ jobs:
           SKINCLUB_PKL_B64: ${{ secrets.SKINCLUB_PKL_B64 }}
           KEYDROP_PKL_B64: ${{ secrets.KEYDROP_PKL_B64 }}
         run: |
-          if [ ! -f my_inventory.db ]; then
-            [ -n "$MY_INVENTORY_DB_B64" ] && echo "$MY_INVENTORY_DB_B64" | base64 -d > my_inventory.db || python create_database.py
-          fi
-          [ -n "$CSGOSKINS_PKL_B64" ] && echo "$CSGOSKINS_PKL_B64" | base64 -d > csgoskins.pkl || true
-          [ -n "$SKINCLUB_PKL_B64" ] && echo "$SKINCLUB_PKL_B64" | base64 -d > cookies_skinclub.pkl || true
-          [ -n "$KEYDROP_PKL_B64" ] && echo "$KEYDROP_PKL_B64" | base64 -d > key-drop.pkl || true
-          ls -lh my_inventory.db *.pkl 2>/dev/null || true
+          python - << 'EOF'
+          import base64, os, re, sqlite3, sys
+
+          def decode_secret(env_name, target_file, skip_if_exists=False):
+              if skip_if_exists and os.path.exists(target_file) and os.path.getsize(target_file) > 0:
+                  print(f"OK (cache): {target_file} ({os.path.getsize(target_file)} bytes)")
+                  return True
+              raw = os.environ.get(env_name, "")
+              if not raw.strip():
+                  print(f"WARN: Secret {env_name} esta vazio.")
+                  return False
+              # Remove cabecalhos certutil, espacos e quebras de linha
+              lines = [ln for ln in raw.splitlines() if not ln.strip().startswith("-----")]
+              cleaned = re.sub(r"\s+", "", "".join(lines))
+              pad = len(cleaned) % 4
+              if pad:
+                  cleaned += "=" * (4 - pad)
+              try:
+                  data = base64.b64decode(cleaned, validate=True)
+              except Exception as e:
+                  print(f"ERROR: Secret {env_name} nao e Base64 valido ({e}).")
+                  return False
+              with open(target_file, "wb") as f:
+                  f.write(data)
+              print(f"OK (secret): {target_file} ({len(data)} bytes)")
+              return True
+
+          db_ok = decode_secret("MY_INVENTORY_DB_B64", "my_inventory.db", skip_if_exists=True)
+          decode_secret("CSGOSKINS_PKL_B64", "csgoskins.pkl")
+          decode_secret("SKINCLUB_PKL_B64", "cookies_skinclub.pkl")
+          decode_secret("KEYDROP_PKL_B64", "key-drop.pkl")
+
+          if not db_ok or not os.path.exists("my_inventory.db"):
+              print("ERROR: my_inventory.db nao foi restaurado. Verifique o Secret MY_INVENTORY_DB_B64.")
+              sys.exit(1)
+
+          with sqlite3.connect("my_inventory.db") as conn:
+              users_count = conn.execute("SELECT COUNT(*) FROM users").fetchone()[0]
+              print(f"SQLite OK: {users_count} usuario(s) encontrado(s) em my_inventory.db")
+              if users_count == 0:
+                  print("ERROR: tabela users esta vazia no my_inventory.db.")
+                  sys.exit(1)
+          EOF
 
       - name: Run Bot
         env:
