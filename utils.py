@@ -668,7 +668,7 @@ def skinclub(driver, row, case_slug="lvl-3", site_id=1, use_cookies_file=True, s
             return None
 
         # 3. Instala observador de fetch/XHR antes de clicar em ABRIR para capturar o JSON do prêmio
-        _install_fetch_observer(driver, "/apiv2/cases/")
+        _install_fetch_observer(driver, f"/apiv2/cases/{case_slug}/open")
 
         open_btn = WebDriverWait(driver, 15).until(
             EC.element_to_be_clickable(locator["open_skinclub"])
