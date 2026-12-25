@@ -100,4 +100,6 @@ jobs:
           PYTHONUTF8: "1"
           CHROME_USER_DATA_DIR: ""
           AUTO_SWAP_CS2_NICKNAME: "0"
+          ENABLE_SKINCLUB: "1"
+          ENABLE_KEYDROP: "0"
         run: xvfb-run -a --server-args="-screen 0 1920x1080x24" python main.py

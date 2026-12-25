@@ -33,6 +33,10 @@ ORIGINAL_AVATAR_PATH = os.getenv("ORIGINAL_AVATAR_PATH")
 # CSGO-SKINS (cs2-case): exige 'SKINS' no apelido da Steam (restaurado automaticamente ao final)
 AUTO_SWAP_CS2_NICKNAME = os.getenv("AUTO_SWAP_CS2_NICKNAME", "1") == "1"
 
+# Flags opcionais para ativar/desativar sites (ex: desativar Key-Drop na nuvem)
+ENABLE_SKINCLUB = os.getenv("ENABLE_SKINCLUB", "1") == "1"
+ENABLE_KEYDROP = os.getenv("ENABLE_KEYDROP", "1") == "1"
+
 
 def build_driver():
     options = uc.ChromeOptions()
@@ -104,9 +108,11 @@ def _has_pending_collections(list_users):
         checks = [
             (["CSGO-SKINS (daily-case)", "CSGO-SKINS"], "CSGO-SKINS (daily-case)"),
             (["CSGO-SKINS (cs2-case)"], "CSGO-SKINS (cs2-case)"),
-            (["SKIN.CLUB (lvl-3)", "SKIN.CLUB"], "SKIN.CLUB (lvl-3)"),
-            (["KEY-DROP (level 0)", "KEY-DROP"], "KEY-DROP (level 0)"),
         ]
+        if ENABLE_SKINCLUB:
+            checks.append((["SKIN.CLUB (lvl-3)", "SKIN.CLUB"], "SKIN.CLUB (lvl-3)"))
+        if ENABLE_KEYDROP:
+            checks.append((["KEY-DROP (level 0)", "KEY-DROP"], "KEY-DROP (level 0)"))
         if any(can_collect_now(uid, keys, label) for keys, label in checks):
             return True
     return False
@@ -182,7 +188,9 @@ def run():
                 site_statuses.append("⏭️ CSGO-SKINS (cs2-case): já coletada (<24h)")
 
             # 2. Skin.Club (verifica preço == 0 via API/DOM antes de abrir)
-            if can_collect_now(row["id"], ["SKIN.CLUB (lvl-3)", "SKIN.CLUB"], "SKIN.CLUB (lvl-3)"):
+            if not ENABLE_SKINCLUB:
+                site_statuses.append("⏭️ SKIN.CLUB (lvl-3): desativado")
+            elif can_collect_now(row["id"], ["SKIN.CLUB (lvl-3)", "SKIN.CLUB"], "SKIN.CLUB (lvl-3)"):
                 r = skinclub(
                     driver,
                     row,
@@ -195,12 +203,14 @@ def run():
                     collected_rewards.append(r)
                     site_statuses.append("✅ SKIN.CLUB (lvl-3): coletada")
                 else:
-                    site_statuses.append("⚠️ SKIN.CLUB (lvl-3): não coletada")
+                    site_statuses.append("ℹ️ SKIN.CLUB (lvl-3): indisponível/cota")
             else:
                 site_statuses.append("⏭️ SKIN.CLUB (lvl-3): já coletada (<24h)")
 
             # 3. Key-Drop (verifica disponibilidade/cota pela API antes de abrir)
-            if can_collect_now(row["id"], ["KEY-DROP (level 0)", "KEY-DROP"], "KEY-DROP (level 0)"):
+            if not ENABLE_KEYDROP:
+                site_statuses.append("⏭️ KEY-DROP (level 0): desativado")
+            elif can_collect_now(row["id"], ["KEY-DROP (level 0)", "KEY-DROP"], "KEY-DROP (level 0)"):
                 if AUTO_SWAP_STEAM_AVATAR and os.path.exists(KEYDROP_AVATAR_PATH):
                     with SteamProfileGuard(
                         driver,
