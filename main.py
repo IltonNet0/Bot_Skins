@@ -38,6 +38,11 @@ def build_driver():
     options = uc.ChromeOptions()
     options.add_argument("--start-maximized")
 
+    # Flags recomendadas para Chrome rodar de forma estável em servidores Linux (GitHub Actions / Docker)
+    if sys.platform.startswith("linux"):
+        options.add_argument("--no-sandbox")
+        options.add_argument("--disable-dev-shm-usage")
+
     if CHROME_USER_DATA_DIR:
         os.makedirs(CHROME_USER_DATA_DIR, exist_ok=True)
         options.add_argument(f"--user-data-dir={CHROME_USER_DATA_DIR}")
