@@ -1,6 +1,8 @@
 # Ambientes virtuais
 venv/
+.venv/
 .env/
+.env
 
 # Cache e compilados do Python
 __pycache__/
@@ -14,19 +16,26 @@ __pycache__/
 .DS_Store
 Thumbs.db
 
-# Arquivos temporários
+# Arquivos temporários e logs
 *.log
+logs/
 Test.txt
 
 # Apenas para uso local
 BOT-SKINS.xlsx
 
-# Cookies
-key-drop.pkl
-cookies_skinclub.pkl
-csgoskins.pkl
+# Cookies e sessões (NUNCA versionar)
+*.pkl
+chrome_profile/
+avatars/
 
-# Banco de dados SQLite
+# Banco de dados SQLite e scripts locais com dados pessoais
+*.db
 my_inventory.db
 inserir_dados.py
 Remover_dados.py
+
+# Arquivos compartilhados / referência local
+Compartilhado/
+compartilhado/
+bot_classes.py
