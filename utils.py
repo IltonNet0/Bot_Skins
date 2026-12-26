@@ -37,10 +37,13 @@ locator = {
         'and not(contains(translate(normalize-space(.), "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz"), "battle"))]',
     ),
 
-    # CSGO-SKINS
+    # CSGO-SKINS (case-insensitive para suportar PT 'Abrir caixa' e EN 'Open Case' / 'OPEN CASE')
     "box_csgoskins": (
         By.XPATH,
-        '//main//button[contains(normalize-space(.), "Abrir caixa") or contains(normalize-space(.), "Open case")]',
+        '//main//button['
+        'contains(translate(normalize-space(.), "ABCDEFGHIJKLMNOPQRSTUVWXYZÁÉÍÓÚÃÕÇ", "abcdefghijklmnopqrstuvwxyzáéíóúãõç"), "abrir caixa") '
+        'or contains(translate(normalize-space(.), "ABCDEFGHIJKLMNOPQRSTUVWXYZ", "abcdefghijklmnopqrstuvwxyz"), "open case")'
+        ']',
     ),
     "box_csgoskins_fallback": (
         By.XPATH,
@@ -376,7 +379,30 @@ def csgoskins(driver, row, case_slug="daily-case", site_id=1, use_cookies_file=T
                 continue
 
         if open_btn is None:
-            print(f"ℹ️ [{source_label}] Botão 'Abrir caixa' não encontrado (pode estar em cooldown).")
+            page_title = (driver.title or "").strip()
+            current_url = (driver.current_url or "").strip()
+            title_lower = page_title.lower()
+            try:
+                btn_texts = [
+                    b.text.strip().replace("\n", " ")
+                    for b in driver.find_elements(By.CSS_SELECTOR, "main button")
+                    if b.text and b.text.strip()
+                ][:6]
+            except Exception:
+                btn_texts = []
+
+            is_cloudflare = any(
+                k in title_lower for k in ("just a moment", "attention required", "cloudflare", "um momento")
+            )
+            diag = f"title='{page_title}' | url='{current_url}' | buttons={btn_texts}"
+            if is_cloudflare:
+                msg = "Bloqueado pela verificação do Cloudflare (IP de datacenter / Just a moment)."
+                print(f"⛔ [{source_label}] {msg} ({diag})")
+                send_telegram_error(source_label, msg, details=diag)
+            else:
+                msg = "Botão 'Abrir caixa' não encontrado (cooldown, requisito ou bloqueio)."
+                print(f"ℹ️ [{source_label}] {msg} ({diag})")
+                send_telegram_error(source_label, msg, details=diag)
             return None
 
         driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", open_btn)
