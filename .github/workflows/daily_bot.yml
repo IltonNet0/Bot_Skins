@@ -2,8 +2,10 @@ name: Bot Skins - Coleta Diaria
 
 on:
   schedule:
-    # Roda todo dia as 13:05 UTC (10:05 horario de Brasilia)
-    - cron: "5 13 * * *"
+    # 2 janelas com minutos quebrados (reduz atraso na fila do GitHub Actions):
+    # 13:17 UTC (10:17 BRT) e 21:43 UTC (18:43 BRT) — o cooldown de 24h evita duplicatas
+    - cron: "17 13 * * *"
+    - cron: "43 21 * * *"
   workflow_dispatch: # Permite rodar manualmente pelo botao no GitHub
 
 jobs:
@@ -96,10 +98,11 @@ jobs:
 
       - name: Run Bot
         env:
+          TZ: "America/Sao_Paulo"
           PYTHONIOENCODING: "utf-8"
           PYTHONUTF8: "1"
           CHROME_USER_DATA_DIR: ""
           AUTO_SWAP_CS2_NICKNAME: "0"
-          ENABLE_SKINCLUB: "1"
+          ENABLE_SKINCLUB: "0"
           ENABLE_KEYDROP: "0"
         run: xvfb-run -a --server-args="-screen 0 1920x1080x24" python main.py
