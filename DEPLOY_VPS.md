@@ -1,40 +1,35 @@
-# 🚀 Guia de Deploy 24/7 Grátis na Nuvem (Google Cloud Always Free — CPF)
+# 🚀 Guia de Deploy 24/7 Grátis na Nuvem (AWS Free Tier — EC2, CPF)
 
-Este guia coloca o **Bot_Skins** rodando **24/7 grátis para sempre** no **Google Cloud Always Free** (aceita Pessoa Física / CPF), respeitando o cooldown de 24h e enviando skins (com foto) e erros no Telegram.
-
----
-
-## 1. Criar conta no Google Cloud (Pessoa Física)
-
-1. Acesse [https://cloud.google.com/free](https://cloud.google.com/free) e clique em **Comece gratuitamente**.
-2. Faça login com sua conta Google, selecione **Brasil** e em **Tipo de conta** escolha **Individual** (Pessoa Física / CPF).
-3. Informe seu CPF e cartão para validação *(o Google não cobra automaticamente ao fim do período de avaliação gratuita — e a VM abaixo fica 100% dentro do **Always Free** mesmo depois)*.
+Este guia coloca o **Bot_Skins** rodando **24/7 na AWS Free Tier** (aceita Pessoa Física / CPF, **sem pré-pagamento de R$ 170**), respeitando o cooldown de 24h e enviando skins (com foto) e erros no Telegram.
 
 ---
 
-## 2. Criar a VM `e2-micro` (100% dentro do Always Free)
+## 1. Criar conta gratuita na AWS (Pessoa Física)
 
-No Console do Google Cloud (`https://console.cloud.google.com`), abra o menu lateral → **Compute Engine → Instâncias de VM → Criar instância** e configure **exatamente** estes campos para ficar grátis para sempre:
+1. Acesse [https://aws.amazon.com/pt/free/](https://aws.amazon.com/pt/free/) e clique em **Criar uma conta gratuita**.
+2. Em tipo de conta, escolha **Pessoal — para seus próprios projetos** (CPF).
+3. Cadastre o cartão (apenas verificação simbólica de ~US$ 1 estornada automaticamente).
+4. Na última tela, selecione o plano **Suporte básico — Gratuito** (*Basic support - Free*).
+
+---
+
+## 2. Criar a VM Ubuntu gratuita (EC2)
+
+No Console AWS (`https://console.aws.amazon.com`), escolha a região no topo direito (**`sa-east-1` São Paulo** ou **`us-east-1` Norte da Virgínia**), pesquise por **EC2** e clique em **Executar instância** (*Launch instance*):
 
 - **Nome:** `bot-skins`
-- **Região:** escolha **uma** destas 3 dos EUA *(obrigatório para o Always Free)*:
-  - `us-central1` (Iowa)
-  - `us-west1` (Oregon)
-  - `us-east1` (Carolina do Sul)
-- **Configuração da máquina → Uso geral → Série `E2` → Tipo de máquina:** **`e2-micro`** *(2 vCPUs compartilhadas, 1 GB de memória)*
-- **Disco de inicialização (Alterar):**
-  - **Sistema operacional:** `Ubuntu`
-  - **Versão:** `Ubuntu 22.04 LTS` (ou `24.04 LTS`, x86/64)
-  - **Tipo de disco de inicialização:** **Disco permanente padrão** (*Standard persistent disk* — **não** use SSD/Balanceado para não sair do grátis!)
-  - **Tamanho:** `30` GB (limite gratuito do Always Free)
-- Clique em **Criar** e aguarde ~30 segundos até ficar com o ícone verde.
+- **Imagem de aplicativo e SO (AMI):** **Ubuntu** → **Ubuntu Server 24.04 LTS** (`Qualificado para o nível gratuito`, `64 bits (x86)`)
+- **Tipo de instância:** escolha **`t2.micro`** ou **`t3.micro`** (a que estiver marcada como **`Qualificado para o nível gratuito`** na sua região)
+- **Par de chaves (login):** clique em **Criar novo par de chaves**, nome `bot-skins-key`, formato **`.pem`**, e salve o arquivo no seu PC.
+- **Configurar armazenamento:** mude de `8` GB para **`20` GB** (`gp3`) *(até 30 GB é gratuito no Free Tier)*.
+- Clique em **Executar instância** e aguarde ficar **Em execução** (*Running*).
 
 ---
 
-## 3. Abrir o terminal da VM e configurar Swap + Docker
+## 3. Conectar na VM e instalar Swap + Docker
 
-1. Na lista de VMs, clique no botão **SSH** ao lado de `bot-skins` (abre o terminal direto no navegador, sem precisar configurar chave SSH!).
-2. Cole e execute os comandos abaixo (cria 2 GB de swap para o Chrome rodar folgado em 1 GB de RAM e instala Docker + Git):
+1. Na lista de instâncias EC2, clique na instância `bot-skins` → clique em **Conectar** → aba **Conexão de instância do EC2** → **Conectar** *(abre o terminal direto no navegador!)*.
+2. Cole e execute no terminal da VM (cria 2 GB de swap para o Chrome rodar estável em 1 GB de RAM e instala Docker + Git):
 
 ```bash
 sudo fallocate -l 2G /swapfile
@@ -64,46 +59,30 @@ touch csgoskins.pkl cookies_skinclub.pkl key-drop.pkl
 
 ## 5. Enviar seu `my_inventory.db` e os `.pkl` do seu PC para a VM
 
-No próprio topo da janela de **SSH do navegador do Google Cloud**, clique no botão **Fazer upload de arquivo** (*Upload file*) e envie estes 4 arquivos da sua pasta `Bot_Skins`:
-- `my_inventory.db`
-- `csgoskins.pkl`
-- `cookies_skinclub.pkl`
-- `key-drop.pkl`
+Anote o **Endereço IPv4 público** da instância `bot-skins` no painel da AWS.
+No PowerShell do seu PC (na pasta `Bot_Skins`), execute substituindo o caminho do `.pem` e o `IP_DA_VM`:
 
-Eles caem na pasta inicial `~`. Mova-os para dentro de `~/Bot_Skins`:
-
-```bash
-mv ~/my_inventory.db ~/csgoskins.pkl ~/cookies_skinclub.pkl ~/key-drop.pkl ~/Bot_Skins/
+```powershell
+scp -i "C:\caminho\para\bot-skins-key.pem" my_inventory.db csgoskins.pkl cookies_skinclub.pkl key-drop.pkl ubuntu@IP_DA_VM:~/Bot_Skins/
 ```
 
 ---
 
 ## 6. Subir o Bot 24/7
 
+De volta no terminal da VM:
+
 ```bash
 cd ~/Bot_Skins
 docker compose up -d --build
-```
-
-Acompanhe os logs ao vivo para confirmar que iniciou certinho:
-
-```bash
 docker compose logs -f
 ```
-*(Aperte `Ctrl + C` para sair dos logs — o bot continua rodando em segundo plano 24/7!)*
+*(Aperte `Ctrl + C` para sair dos logs — o bot continua rodando 24/7 em segundo plano!)*
 
 ---
 
 ## Comandos úteis no dia a dia
 - **Ver logs:** `docker compose logs -f --tail=100`
 - **Reiniciar:** `docker compose restart`
-- **Atualizar código do GitHub:**
-  ```bash
-  cd ~/Bot_Skins && git pull && docker compose up -d --build
-  ```
+- **Atualizar código do GitHub:** `cd ~/Bot_Skins && git pull && docker compose up -d --build`
 - **Ativar Skin.Club / Key-Drop no futuro:** altere `ENABLE_SKINCLUB: "1"` ou `ENABLE_KEYDROP: "1"` em `docker-compose.yml` e rode `docker compose up -d`.
-
----
-
-## Observação sobre Cloudflare
-Alguns blocos de IP de datacenter podem receber verificação do Cloudflare (`Just a moment...`). Se acontecer, o bot reporta imediatamente no tópico **🚨 Erros Bot** do Telegram.
