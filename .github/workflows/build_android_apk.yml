@@ -29,7 +29,13 @@ jobs:
 
       - name: Build Debug APK
         working-directory: android_app
-        run: gradle assembleDebug --no-daemon
+        run: |
+          set -o pipefail
+          if ! gradle assembleDebug --no-daemon 2>&1 | tee build.log; then
+            ERR_LINES=$(grep -E "^e:|FAILURE:|Execution failed|Caused by:" build.log | tail -n 25 | tr '\n' ' ')
+            echo "::error::Gradle failed: $ERR_LINES"
+            exit 1
+          fi
 
       - name: Rename APK for download
         run: cp android_app/app/build/outputs/apk/debug/app-debug.apk BotSkins.apk

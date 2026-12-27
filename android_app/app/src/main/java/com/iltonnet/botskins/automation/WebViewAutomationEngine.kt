@@ -12,6 +12,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.util.Locale
 import kotlin.coroutines.resume
 
 data class RunSummary(
@@ -71,7 +72,7 @@ class WebViewAutomationEngine(
     private fun cleanCurrencyDisplay(rawText: String, numeric: Double?): String {
         val match = Regex("""(R\$|US\$|\$)\s*\d[\d.,]*""").find(rawText)
         if (match != null) return match.value.replace(Regex("""\s+"""), " ").trim()
-        return numeric?.let { String.format("$%.2f", it) } ?: "N/A"
+        return numeric?.let { String.format(Locale.US, "$%.2f", it) } ?: "N/A"
     }
 
     suspend fun runAll(
@@ -197,12 +198,13 @@ class WebViewAutomationEngine(
             }
             return block()
         } finally {
-            if (changed && !originalNick.isNullOrBlank()) {
-                onLog("[Steam] Restaurando nick original '$originalNick'...")
+            val nickToRestore = originalNick
+            if (changed && !nickToRestore.isNullOrBlank()) {
+                onLog("[Steam] Restaurando nick original '$nickToRestore'...")
                 loadUrl(webView, "https://steamcommunity.com/my/edit/info", waitMs = 4000L)
-                setSteamNicknameJs(webView, originalNick)
+                setSteamNicknameJs(webView, nickToRestore)
                 delay(2000L)
-                onLog("✅ [Steam] Nick restaurado para '$originalNick'.")
+                onLog("✅ [Steam] Nick restaurado para '$nickToRestore'.")
             }
         }
     }
@@ -456,7 +458,7 @@ class WebViewAutomationEngine(
             gunName = gun,
             skinName = skin,
             rarity = rarity,
-            valueDisplay = priceFloat?.let { String.format("$%.2f", it) } ?: "N/A",
+            valueDisplay = priceFloat?.let { String.format(Locale.US, "$%.2f", it) } ?: "N/A",
             valueFloat = priceFloat,
             imageUrl = item.optString("image", item.optString("icon_url", "")).ifBlank { null }
         )
