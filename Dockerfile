@@ -40,5 +40,5 @@ RUN pip install --no-cache-dir -r requirements.txt
 
 COPY . .
 
-# Roda o scheduler 24/7 dentro de um display virtual (Xvfb)
-CMD ["xvfb-run", "-a", "--server-args=-screen 0 1920x1080x24", "python", "scheduler.py"]
+# Inicia Xvfb :99 diretamente e executa o scheduler 24/7 com output sem buffer (-u)
+CMD ["sh", "-c", "rm -f /tmp/.X99-lock && Xvfb :99 -screen 0 1920x1080x24 -nolisten tcp & sleep 2 && exec python -u scheduler.py"]
