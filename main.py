@@ -52,10 +52,20 @@ def build_driver():
         options.add_argument(f"--user-data-dir={CHROME_USER_DATA_DIR}")
 
     version_main_env = os.getenv("CHROME_VERSION_MAIN")
-    if version_main_env and version_main_env.isdigit():
-        return uc.Chrome(options=options, version_main=int(version_main_env))
+    binary_path = os.getenv("CHROME_BINARY_PATH")
+    if not binary_path and sys.platform.startswith("linux"):
+        for candidate in ("/usr/bin/google-chrome", "/usr/bin/chromium", "/usr/bin/chromium-browser"):
+            if os.path.exists(candidate):
+                binary_path = candidate
+                break
 
-    return uc.Chrome(options=options)
+    kwargs = {"options": options}
+    if binary_path:
+        kwargs["browser_executable_path"] = binary_path
+    if version_main_env and version_main_env.isdigit():
+        kwargs["version_main"] = int(version_main_env)
+
+    return uc.Chrome(**kwargs)
 
 
 def setup_login():

@@ -1,11 +1,8 @@
 name: Bot Skins - Coleta Diaria
 
 on:
-  schedule:
-    # 2 janelas com minutos quebrados (reduz atraso na fila do GitHub Actions):
-    # 13:17 UTC (10:17 BRT) e 21:43 UTC (18:43 BRT) — o cooldown de 24h evita duplicatas
-    - cron: "17 13 * * *"
-    - cron: "43 21 * * *"
+  # Agendamento automatico desativado: GitHub Actions (IP Azure) recebe bloqueio do Cloudflare.
+  # Para rodar 24/7 na nuvem, use o Dockerfile + docker-compose.yml em uma VPS (veja DEPLOY_VPS.md).
   workflow_dispatch: # Permite rodar manualmente pelo botao no GitHub
 
 jobs:
