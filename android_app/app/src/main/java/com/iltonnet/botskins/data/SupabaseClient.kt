@@ -24,7 +24,34 @@ data class UserSession(
     val accessToken: String,
     val refreshToken: String,
     val isActive: Boolean,
+    val role: String = "user",
     val plan: String
+) {
+    val isAdmin: Boolean get() = role.equals("admin", ignoreCase = true)
+}
+
+data class AdminProfileItem(
+    val id: String,
+    val email: String,
+    val displayName: String,
+    val isActive: Boolean,
+    val role: String,
+    val plan: String,
+    val appVersion: String,
+    val deviceModel: String,
+    val lastSeenAt: String
+)
+
+data class AdminBugReportItem(
+    val id: Long,
+    val userEmail: String,
+    val site: String,
+    val description: String,
+    val logs: String,
+    val deviceInfo: String,
+    val appVersion: String,
+    val status: String,
+    val createdAt: String
 )
 
 sealed class AuthResult {
@@ -57,6 +84,7 @@ class SupabaseClient(context: Context) {
                 accessToken = o.getString("accessToken"),
                 refreshToken = o.optString("refreshToken", ""),
                 isActive = o.optBoolean("isActive", false),
+                role = o.optString("role", "user"),
                 plan = o.optString("plan", "padrao")
             )
         } catch (_: Exception) {
@@ -72,6 +100,7 @@ class SupabaseClient(context: Context) {
             put("accessToken", session.accessToken)
             put("refreshToken", session.refreshToken)
             put("isActive", session.isActive)
+            put("role", session.role)
             put("plan", session.plan)
         }
         prefs.edit().putString("session_json", o.toString()).apply()
@@ -206,11 +235,12 @@ class SupabaseClient(context: Context) {
         refreshToken: String
     ): UserSession {
         var isActive = false
+        var role = "user"
         var plan = "padrao"
         var displayName = fallbackName.ifBlank { email.substringBefore("@") }
 
         val getReq = Request.Builder()
-            .url("$baseUrl/rest/v1/profiles?id=eq.$userId&select=display_name,is_active,plan")
+            .url("$baseUrl/rest/v1/profiles?id=eq.$userId&select=display_name,is_active,role,plan")
             .header("apikey", anonKey)
             .header("Authorization", "Bearer $accessToken")
             .get()
@@ -222,6 +252,7 @@ class SupabaseClient(context: Context) {
                 if (arr.length() > 0) {
                     val p = arr.getJSONObject(0)
                     isActive = p.optBoolean("is_active", false)
+                    role = p.optString("role", "user")
                     plan = p.optString("plan", "padrao")
                     val dbName = p.optString("display_name", "")
                     if (dbName.isNotBlank()) displayName = dbName
@@ -254,10 +285,119 @@ class SupabaseClient(context: Context) {
             accessToken = accessToken,
             refreshToken = refreshToken,
             isActive = isActive,
+            role = role,
             plan = plan
         )
         saveSession(session)
         return session
+    }
+
+    suspend fun fetchAllProfiles(session: UserSession): List<AdminProfileItem> = withContext(Dispatchers.IO) {
+        if (!isConfigured() || !session.isAdmin) return@withContext emptyList()
+        try {
+            val req = Request.Builder()
+                .url("$baseUrl/rest/v1/profiles?select=id,email,display_name,is_active,role,plan,app_version,device_model,last_seen_at&order=created_at.desc")
+                .header("apikey", anonKey)
+                .header("Authorization", "Bearer ${session.accessToken}")
+                .get()
+                .build()
+            client.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) return@withContext emptyList()
+                val arr = JSONArray(res.body?.string() ?: "[]")
+                val out = mutableListOf<AdminProfileItem>()
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    out.add(
+                        AdminProfileItem(
+                            id = o.optString("id", ""),
+                            email = o.optString("email", ""),
+                            displayName = o.optString("display_name", "Jogador"),
+                            isActive = o.optBoolean("is_active", false),
+                            role = o.optString("role", "user"),
+                            plan = o.optString("plan", "padrao"),
+                            appVersion = o.optString("app_version", "-"),
+                            deviceModel = o.optString("device_model", "-"),
+                            lastSeenAt = o.optString("last_seen_at", "")
+                        )
+                    )
+                }
+                out
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    suspend fun setUserActive(session: UserSession, targetUserId: String, active: Boolean): Boolean = withContext(Dispatchers.IO) {
+        if (!isConfigured() || !session.isAdmin) return@withContext false
+        try {
+            val payload = JSONObject().apply { put("is_active", active) }
+            val req = Request.Builder()
+                .url("$baseUrl/rest/v1/profiles?id=eq.$targetUserId")
+                .header("apikey", anonKey)
+                .header("Authorization", "Bearer ${session.accessToken}")
+                .header("Content-Type", "application/json")
+                .header("Prefer", "return=minimal")
+                .patch(payload.toString().toRequestBody(jsonMediaType))
+                .build()
+            client.newCall(req).execute().use { it.isSuccessful }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    suspend fun fetchAllBugReports(session: UserSession): List<AdminBugReportItem> = withContext(Dispatchers.IO) {
+        if (!isConfigured() || !session.isAdmin) return@withContext emptyList()
+        try {
+            val req = Request.Builder()
+                .url("$baseUrl/rest/v1/bug_reports?select=id,user_email,site,description,logs,device_info,app_version,status,created_at&order=created_at.desc&limit=100")
+                .header("apikey", anonKey)
+                .header("Authorization", "Bearer ${session.accessToken}")
+                .get()
+                .build()
+            client.newCall(req).execute().use { res ->
+                if (!res.isSuccessful) return@withContext emptyList()
+                val arr = JSONArray(res.body?.string() ?: "[]")
+                val out = mutableListOf<AdminBugReportItem>()
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    out.add(
+                        AdminBugReportItem(
+                            id = o.optLong("id", 0L),
+                            userEmail = o.optString("user_email", "-"),
+                            site = o.optString("site", "Geral"),
+                            description = o.optString("description", ""),
+                            logs = o.optString("logs", ""),
+                            deviceInfo = o.optString("device_info", "-"),
+                            appVersion = o.optString("app_version", "-"),
+                            status = o.optString("status", "aberto"),
+                            createdAt = o.optString("created_at", "")
+                        )
+                    )
+                }
+                out
+            }
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
+    suspend fun updateBugReportStatus(session: UserSession, reportId: Long, newStatus: String): Boolean = withContext(Dispatchers.IO) {
+        if (!isConfigured() || !session.isAdmin) return@withContext false
+        try {
+            val payload = JSONObject().apply { put("status", newStatus) }
+            val req = Request.Builder()
+                .url("$baseUrl/rest/v1/bug_reports?id=eq.$reportId")
+                .header("apikey", anonKey)
+                .header("Authorization", "Bearer ${session.accessToken}")
+                .header("Content-Type", "application/json")
+                .header("Prefer", "return=minimal")
+                .patch(payload.toString().toRequestBody(jsonMediaType))
+                .build()
+            client.newCall(req).execute().use { it.isSuccessful }
+        } catch (_: Exception) {
+            false
+        }
     }
 
     suspend fun sendBugReport(

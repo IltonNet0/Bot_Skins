@@ -13,10 +13,10 @@ import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.FrameLayout
-import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.fragment.app.FragmentActivity
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -43,6 +43,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AdminPanelSettings
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Language
@@ -94,8 +95,10 @@ import com.iltonnet.botskins.data.SkinReward
 import com.iltonnet.botskins.data.SupabaseClient
 import com.iltonnet.botskins.data.UpdateChecker
 import com.iltonnet.botskins.data.UserSession
+import com.iltonnet.botskins.ui.AdminScreen
 import com.iltonnet.botskins.ui.Ambar
 import com.iltonnet.botskins.ui.AuthScreen
+import com.iltonnet.botskins.ui.BiometricLockScreen
 import com.iltonnet.botskins.ui.BotSkinsTheme
 import com.iltonnet.botskins.ui.BotaoColetar
 import com.iltonnet.botskins.ui.CardSkin
@@ -109,6 +112,8 @@ import com.iltonnet.botskins.ui.ReportBugDialog
 import com.iltonnet.botskins.ui.Superficie
 import com.iltonnet.botskins.ui.Texto
 import com.iltonnet.botskins.ui.TextoFraco
+import com.iltonnet.botskins.ui.canUseDeviceAuth
+import com.iltonnet.botskins.ui.launchBiometricAuth
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.io.File
@@ -116,7 +121,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-class MainActivity : ComponentActivity() {
+class MainActivity : FragmentActivity() {
 
     private var autoCollectTrigger = mutableStateOf(false)
 
@@ -130,6 +135,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             BotSkinsTheme {
                 BotSkinsApp(
+                    activity = this,
                     autoCollectRequested = autoCollectTrigger.value,
                     onAutoCollectConsumed = { autoCollectTrigger.value = false }
                 )
@@ -148,6 +154,7 @@ class MainActivity : ComponentActivity() {
 @SuppressLint("SetJavaScriptEnabled")
 @Composable
 fun BotSkinsApp(
+    activity: FragmentActivity,
     autoCollectRequested: Boolean,
     onAutoCollectConsumed: () -> Unit
 ) {
@@ -162,6 +169,8 @@ fun BotSkinsApp(
     var userSession by remember { mutableStateOf(supabase.getSavedSession()) }
     var selectedTab by remember { mutableIntStateOf(0) }
     var settings by remember { mutableStateOf(store.getSettings()) }
+    var isBiometricUnlocked by remember { mutableStateOf(!settings.enableBiometricLock) }
+    var biometricError by remember { mutableStateOf("") }
     var rewards by remember { mutableStateOf(store.getRewards()) }
     var isCollecting by remember { mutableStateOf(false) }
     var ticker by remember { mutableIntStateOf(0) }
@@ -381,6 +390,26 @@ fun BotSkinsApp(
             )
             return
         }
+        if (settings.enableBiometricLock && !isBiometricUnlocked && canUseDeviceAuth(activity)) {
+            BiometricLockScreen(
+                email = currentSession.email,
+                errorMsg = biometricError,
+                onUnlockClick = {
+                    biometricError = ""
+                    launchBiometricAuth(
+                        activity = activity,
+                        onSuccess = { isBiometricUnlocked = true },
+                        onError = { err -> biometricError = err }
+                    )
+                },
+                onSwitchAccount = {
+                    supabase.clearSession()
+                    userSession = null
+                    isBiometricUnlocked = true
+                }
+            )
+            return
+        }
     }
 
     if (showReportDialog) {
@@ -434,6 +463,14 @@ fun BotSkinsApp(
                     icon = { Icon(Icons.Default.Settings, contentDescription = "Ajustes") },
                     label = { Text("Ajustes") }
                 )
+                if (userSession?.isAdmin == true) {
+                    NavigationBarItem(
+                        selected = selectedTab == 4,
+                        onClick = { selectedTab = 4 },
+                        icon = { Icon(Icons.Default.AdminPanelSettings, contentDescription = "Admin") },
+                        label = { Text("Admin") }
+                    )
+                }
             }
         }
     ) { innerPadding ->
@@ -475,6 +512,7 @@ fun BotSkinsApp(
                 3 -> SettingsScreen(
                     initialSettings = settings,
                     session = userSession,
+                    biometricAvailable = canUseDeviceAuth(activity),
                     errorLogsCount = errorLogs.getLogs().size,
                     onSave = { updated ->
                         settings = updated
@@ -492,6 +530,13 @@ fun BotSkinsApp(
                         userSession = null
                     }
                 )
+
+                4 -> {
+                    val adminSession = userSession
+                    if (adminSession != null && adminSession.isAdmin) {
+                        AdminScreen(session = adminSession, supabase = supabase)
+                    }
+                }
             }
         }
     }
@@ -923,6 +968,7 @@ private fun HistoryScreen(rewards: List<SkinReward>) {
 private fun SettingsScreen(
     initialSettings: AppSettings,
     session: UserSession?,
+    biometricAvailable: Boolean,
     errorLogsCount: Int,
     onSave: (AppSettings) -> Unit,
     onOpenReport: () -> Unit,
@@ -932,12 +978,14 @@ private fun SettingsScreen(
     var userLabel by remember { mutableStateOf(initialSettings.userLabel) }
     var autoSwapNick by remember { mutableStateOf(initialSettings.autoSwapCs2Nick) }
     var reminder24h by remember { mutableStateOf(initialSettings.enableReminder24h) }
+    var biometricLock by remember { mutableStateOf(initialSettings.enableBiometricLock) }
     var feedback by remember { mutableStateOf("") }
 
     fun buildUpdated() = initialSettings.copy(
         userLabel = userLabel.ifBlank { "Jogador" },
         autoSwapCs2Nick = autoSwapNick,
-        enableReminder24h = reminder24h
+        enableReminder24h = reminder24h,
+        enableBiometricLock = biometricLock
     )
 
     Column(
@@ -960,10 +1008,29 @@ private fun SettingsScreen(
                     Text("Conta", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Ambar)
                     Text(session.email, fontWeight = FontWeight.Medium, color = Texto)
                     Text(
-                        "Status: Ativo • Plano: ${session.plan}",
+                        "Status: Ativo • Plano: ${session.plan}" + if (session.isAdmin) " • ADMIN" else "",
                         fontSize = 12.sp,
-                        color = Pronto
+                        color = if (session.isAdmin) Ambar else Pronto
                     )
+                    if (biometricAvailable) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text("Desbloqueio por Digital / Facial / PIN", fontWeight = FontWeight.Medium, color = Texto)
+                                Text("Pede a biometria ou senha do celular ao abrir o app.", fontSize = 12.sp, color = TextoFraco)
+                            }
+                            Switch(
+                                checked = biometricLock,
+                                onCheckedChange = {
+                                    biometricLock = it
+                                    onSave(buildUpdated().copy(enableBiometricLock = it))
+                                }
+                            )
+                        }
+                    }
                     OutlinedButton(
                         onClick = onLogout,
                         modifier = Modifier.fillMaxWidth().height(48.dp)

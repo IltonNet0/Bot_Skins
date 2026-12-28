@@ -26,7 +26,8 @@ class LocalStore(context: Context) {
                 enableSkinClub = o.optBoolean("enableSkinClub", false),
                 enableKeyDrop = o.optBoolean("enableKeyDrop", false),
                 autoSwapCs2Nick = o.optBoolean("autoSwapCs2Nick", true),
-                enableReminder24h = o.optBoolean("enableReminder24h", true)
+                enableReminder24h = o.optBoolean("enableReminder24h", true),
+                enableBiometricLock = o.optBoolean("enableBiometricLock", false)
             )
         } catch (_: Exception) {
             AppSettings()
@@ -42,6 +43,7 @@ class LocalStore(context: Context) {
             put("enableKeyDrop", settings.enableKeyDrop)
             put("autoSwapCs2Nick", settings.autoSwapCs2Nick)
             put("enableReminder24h", settings.enableReminder24h)
+            put("enableBiometricLock", settings.enableBiometricLock)
         }
         prefs.edit().putString(KEY_SETTINGS, o.toString()).apply()
     }

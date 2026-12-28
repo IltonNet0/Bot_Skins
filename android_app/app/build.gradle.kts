@@ -12,8 +12,8 @@ android {
         applicationId = "com.iltonnet.botskins"
         minSdk = 26
         targetSdk = 35
-        versionCode = 9
-        versionName = "2.0.1"
+        versionCode = 10
+        versionName = "2.1.0"
 
         val supabaseUrl = (System.getenv("SUPABASE_URL") ?: "").replace("\"", "")
         val supabaseAnonKey = (System.getenv("SUPABASE_ANON_KEY") ?: "").replace("\"", "")
@@ -76,6 +76,8 @@ dependencies {
     implementation(composeBom)
 
     implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.fragment:fragment-ktx:1.8.5")
+    implementation("androidx.biometric:biometric:1.1.0")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.compose.ui:ui")

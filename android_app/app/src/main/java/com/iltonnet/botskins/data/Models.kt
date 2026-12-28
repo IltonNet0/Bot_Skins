@@ -54,7 +54,8 @@ data class AppSettings(
     val enableSkinClub: Boolean = false,
     val enableKeyDrop: Boolean = false,
     val autoSwapCs2Nick: Boolean = true,
-    val enableReminder24h: Boolean = true
+    val enableReminder24h: Boolean = true,
+    val enableBiometricLock: Boolean = false
 ) {
     fun isSiteEnabled(site: SiteId): Boolean = when (site) {
         SiteId.CSGOSKINS_DAILY -> enableDailyCase
