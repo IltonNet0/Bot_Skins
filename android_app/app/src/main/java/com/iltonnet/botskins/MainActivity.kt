@@ -3,6 +3,7 @@ package com.iltonnet.botskins
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.webkit.CookieManager
@@ -40,6 +41,7 @@ import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -56,6 +58,7 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -81,10 +84,12 @@ import coil.compose.AsyncImage
 import com.iltonnet.botskins.automation.ReminderWorker
 import com.iltonnet.botskins.automation.WebViewAutomationEngine
 import com.iltonnet.botskins.data.AppSettings
+import com.iltonnet.botskins.data.AppUpdateInfo
 import com.iltonnet.botskins.data.LocalStore
 import com.iltonnet.botskins.data.SiteId
 import com.iltonnet.botskins.data.SkinReward
 import com.iltonnet.botskins.data.TelegramClient
+import com.iltonnet.botskins.data.UpdateChecker
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import java.text.SimpleDateFormat
@@ -141,6 +146,7 @@ fun BotSkinsApp(
     val scope = rememberCoroutineScope()
     val store = remember { LocalStore(context) }
     val telegram = remember { TelegramClient() }
+    val updateChecker = remember { UpdateChecker() }
     val engine = remember { WebViewAutomationEngine(store, telegram) }
 
     var selectedTab by remember { mutableIntStateOf(0) }
@@ -148,9 +154,10 @@ fun BotSkinsApp(
     var rewards by remember { mutableStateOf(store.getRewards()) }
     var isCollecting by remember { mutableStateOf(false) }
     var ticker by remember { mutableIntStateOf(0) }
+    var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
     val liveLogs = remember { mutableStateListOf<String>() }
 
-    // Permissão de notificação no Android 13+
+    // Permissão de notificação no Android 13+ e verificação automática de atualização ao abrir
     val notifPermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { }
@@ -159,11 +166,48 @@ fun BotSkinsApp(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             notifPermLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
         }
+        launch {
+            availableUpdate = updateChecker.checkForUpdate(BuildConfig.VERSION_NAME)
+        }
         // Atualiza contagem regressiva a cada 30s
         while (true) {
             delay(30_000L)
             ticker++
         }
+    }
+
+    // Pop-up automático se houver versão mais nova no GitHub Releases
+    availableUpdate?.let { update ->
+        AlertDialog(
+            onDismissRequest = { availableUpdate = null },
+            title = { Text("🚀 Nova atualização (${update.latestVersion})") },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(update.releaseNotes, fontSize = 13.sp)
+                    Text(
+                        "Seus logins, histórico e configurações do Telegram serão mantidos.",
+                        fontSize = 12.sp,
+                        color = Color(0xFF8B949E)
+                    )
+                }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        availableUpdate = null
+                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(update.downloadUrl))
+                        context.startActivity(intent)
+                    }
+                ) {
+                    Text("Atualizar agora")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { availableUpdate = null }) {
+                    Text("Agora não")
+                }
+            }
+        )
     }
 
     // WebView único e persistente compartilhado entre Login e Coleta
@@ -732,6 +776,13 @@ private fun SettingsScreen(
         if (feedback.isNotBlank()) {
             Text(feedback, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
         }
+
+        Spacer(Modifier.height(8.dp))
+        Text(
+            text = "Bot Skins v${BuildConfig.VERSION_NAME} • Atualização automática via GitHub Releases",
+            fontSize = 11.sp,
+            color = Color(0xFF6E7681)
+        )
     }
 }
 

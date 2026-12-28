@@ -8,6 +8,9 @@ on:
       - ".github/workflows/build_android_apk.yml"
   workflow_dispatch:
 
+permissions:
+  contents: write
+
 jobs:
   build-apk:
     runs-on: ubuntu-latest
@@ -27,18 +30,54 @@ jobs:
         with:
           gradle-version: "8.10.2"
 
-      - name: Build Debug APK
+      - name: Prepare Release Keystore (if Secrets configured)
+        id: signing
+        env:
+          ANDROID_KEYSTORE_B64: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          VERSION_NAME=$(grep -oP 'versionName\s*=\s*"\K[^"]+' android_app/app/build.gradle.kts)
+          echo "version_name=$VERSION_NAME" >> "$GITHUB_OUTPUT"
+          if [ -n "$ANDROID_KEYSTORE_B64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$ANDROID_KEY_ALIAS" ] && [ -n "$ANDROID_KEY_PASSWORD" ]; then
+            echo "$ANDROID_KEYSTORE_B64" | tr -d '\r\n ' | base64 -d > "$RUNNER_TEMP/botskins-release.p12"
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+            echo "keystore_path=$RUNNER_TEMP/botskins-release.p12" >> "$GITHUB_OUTPUT"
+            echo "Release keystore restaurada com sucesso (v$VERSION_NAME)."
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+            echo "Secrets de assinatura nao configurados ainda — gerando build debug."
+          fi
+
+      - name: Build APK
         working-directory: android_app
+        env:
+          ANDROID_KEYSTORE_PATH: ${{ steps.signing.outputs.keystore_path }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: |
           set -o pipefail
-          if ! gradle assembleDebug --no-daemon 2>&1 | tee build.log; then
+          TASK="assembleDebug"
+          if [ "${{ steps.signing.outputs.signed }}" = "true" ]; then
+            TASK="assembleRelease"
+          fi
+          echo "Executando: gradle $TASK --no-daemon"
+          if ! gradle "$TASK" --no-daemon 2>&1 | tee build.log; then
             ERR_LINES=$(grep -E "^e:|FAILURE:|Execution failed|Caused by:" build.log | tail -n 25 | tr '\n' ' ')
             echo "::error::Gradle failed: $ERR_LINES"
             exit 1
           fi
 
-      - name: Rename APK for download
-        run: cp android_app/app/build/outputs/apk/debug/app-debug.apk BotSkins.apk
+      - name: Prepare BotSkins.apk
+        run: |
+          if [ "${{ steps.signing.outputs.signed }}" = "true" ]; then
+            cp android_app/app/build/outputs/apk/release/app-release.apk BotSkins.apk
+          else
+            cp android_app/app/build/outputs/apk/debug/app-debug.apk BotSkins.apk
+          fi
+          ls -lh BotSkins.apk
 
       - name: Upload BotSkins.apk Artifact
         uses: actions/upload-artifact@v4
@@ -46,3 +85,17 @@ jobs:
           name: BotSkins-APK
           path: BotSkins.apk
           retention-days: 30
+
+      - name: Publish GitHub Release (signed APK for in-app auto-update)
+        if: steps.signing.outputs.signed == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: v${{ steps.signing.outputs.version_name }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" BotSkins.apk --clobber
+          else
+            gh release create "$TAG" BotSkins.apk \
+              --title "Bot Skins $TAG" \
+              --notes "Nova versão do Bot Skins ($TAG) com assinatura fixa e atualização automática."
+          fi

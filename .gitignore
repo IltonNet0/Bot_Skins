@@ -39,3 +39,12 @@ Remover_dados.py
 Compartilhado/
 compartilhado/
 bot_classes.py
+
+# Build Android e chaves de assinatura (NUNCA versionar)
+*.p12
+*.jks
+*.keystore
+android_app/.gradle/
+android_app/build/
+android_app/app/build/
+android_app/local.properties
