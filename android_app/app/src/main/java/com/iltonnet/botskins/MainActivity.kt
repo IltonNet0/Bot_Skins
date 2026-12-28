@@ -655,24 +655,19 @@ private fun LoginBrowserScreen(webView: WebView) {
     var selectedLink by remember { mutableStateOf(quickLinks[1].first) }
 
     Column(modifier = Modifier.fillMaxSize().background(Fundo)) {
-        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
-            Text(
-                text = "Sessões (faça login 1 vez):",
-                fontSize = 13.sp,
-                color = TextoFraco
-            )
-            Spacer(Modifier.height(6.dp))
-            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                items(quickLinks) { (label, url) ->
-                    FilterChip(
-                        selected = selectedLink == label,
-                        onClick = {
-                            selectedLink = label
-                            webView.loadUrl(url)
-                        },
-                        label = { Text(label) }
-                    )
-                }
+        LazyRow(
+            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            items(quickLinks) { (label, url) ->
+                FilterChip(
+                    selected = selectedLink == label,
+                    onClick = {
+                        selectedLink = label
+                        webView.loadUrl(url)
+                    },
+                    label = { Text(label) }
+                )
             }
         }
 
