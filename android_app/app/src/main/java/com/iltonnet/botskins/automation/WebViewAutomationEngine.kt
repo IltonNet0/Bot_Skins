@@ -312,6 +312,8 @@ class WebViewAutomationEngine(
                         const wearMatch = fullWonText.match(/Factory New|Minimal Wear|Field-Tested|Well-Worn|Battle-Scarred/i);
                         const rarityVal = (texts[1] && texts[1].trim())
                             || (wearMatch ? wearMatch[0] : 'Rarity not defined');
+                        const floatMatch = fullWonText.match(/\b0\.\d{3,8}\b/);
+                        const rarityClass = (won.className || '') + ' ' + ((won.getAttribute('data-rarity') || ''));
 
                         let imageUrl = '';
                         const imgs = Array.from(won.querySelectorAll('img'));
@@ -328,6 +330,8 @@ class WebViewAutomationEngine(
                         return JSON.stringify({
                             gun: texts[0] || 'Not found',
                             rarity: rarityVal,
+                            rarityTier: rarityClass,
+                            floatVal: floatMatch ? parseFloat(floatMatch[0]) : null,
                             skin: skinSpan ? skinSpan.innerText.trim() : '',
                             image: imageUrl,
                             valueRaw: valBtn ? valBtn.innerText.trim() : ''
@@ -351,12 +355,17 @@ class WebViewAutomationEngine(
 
         val valueRaw = rewardJson.optString("valueRaw", "")
         val valueFloat = parseFloatCurrency(valueRaw)
+        val floatVal = if (rewardJson.has("floatVal") && !rewardJson.isNull("floatVal")) {
+            rewardJson.optDouble("floatVal")
+        } else null
         val reward = SkinReward(
             siteKey = site.key,
             siteName = site.displayName,
             gunName = rewardJson.optString("gun", "Not found"),
             skinName = rewardJson.optString("skin", ""),
             rarity = rewardJson.optString("rarity", "Rarity not defined"),
+            rarityTier = rewardJson.optString("rarityTier", "Consumidor"),
+            floatValue = floatVal,
             valueDisplay = cleanCurrencyDisplay(valueRaw, valueFloat),
             valueFloat = valueFloat,
             imageUrl = rewardJson.optString("image", "").ifBlank { null }
@@ -474,12 +483,16 @@ class WebViewAutomationEngine(
         val rawPrice = item.optDouble("price", Double.NaN)
         val priceFloat = if (!rawPrice.isNaN()) (if (rawPrice >= 10) rawPrice / 100.0 else rawPrice) else null
 
+        val rawFloat = item.optDouble("float_value", item.optDouble("float", Double.NaN))
+        val parsedFloat = if (!rawFloat.isNaN() && rawFloat in 0.0..1.0) rawFloat else null
         val reward = SkinReward(
             siteKey = SiteId.SKINCLUB_LVL3.key,
             siteName = SiteId.SKINCLUB_LVL3.displayName,
             gunName = gun,
             skinName = skin,
             rarity = rarity,
+            rarityTier = item.optString("rarity_name", item.optString("rarity", "Consumidor")),
+            floatValue = parsedFloat,
             valueDisplay = priceFloat?.let { String.format(Locale.US, "$%.2f", it) } ?: "N/A",
             valueFloat = priceFloat,
             imageUrl = item.optString("image", item.optString("icon_url", "")).ifBlank { null }

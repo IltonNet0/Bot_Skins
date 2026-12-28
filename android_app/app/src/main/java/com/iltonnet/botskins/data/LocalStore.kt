@@ -96,6 +96,8 @@ class LocalStore(context: Context) {
                         gunName = o.optString("gunName", ""),
                         skinName = o.optString("skinName", ""),
                         rarity = o.optString("rarity", ""),
+                        rarityTier = o.optString("rarityTier", "Consumidor"),
+                        floatValue = if (o.has("floatValue") && !o.isNull("floatValue")) o.optDouble("floatValue") else null,
                         valueDisplay = o.optString("valueDisplay", "N/A"),
                         valueFloat = if (o.has("valueFloat") && !o.isNull("valueFloat")) o.optDouble("valueFloat") else null,
                         imageUrl = o.optString("imageUrl", "").ifBlank { null },
@@ -122,6 +124,8 @@ class LocalStore(context: Context) {
                     put("gunName", r.gunName)
                     put("skinName", r.skinName)
                     put("rarity", r.rarity)
+                    put("rarityTier", r.rarityTier)
+                    if (r.floatValue != null) put("floatValue", r.floatValue) else put("floatValue", JSONObject.NULL)
                     put("valueDisplay", r.valueDisplay)
                     if (r.valueFloat != null) put("valueFloat", r.valueFloat) else put("valueFloat", JSONObject.NULL)
                     put("imageUrl", r.imageUrl ?: "")

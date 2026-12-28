@@ -3,7 +3,6 @@ package com.iltonnet.botskins
 import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Intent
-import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.webkit.CookieManager
@@ -15,6 +14,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -30,27 +30,29 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.GridItemSpan
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Language
-import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.OutlinedButton
@@ -59,7 +61,6 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.darkColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -72,15 +73,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import coil.compose.AsyncImage
 import com.iltonnet.botskins.automation.ReminderWorker
 import com.iltonnet.botskins.automation.WebViewAutomationEngine
 import com.iltonnet.botskins.data.AppSettings
@@ -90,22 +88,23 @@ import com.iltonnet.botskins.data.SiteId
 import com.iltonnet.botskins.data.SkinReward
 import com.iltonnet.botskins.data.TelegramClient
 import com.iltonnet.botskins.data.UpdateChecker
+import com.iltonnet.botskins.ui.Ambar
+import com.iltonnet.botskins.ui.BotSkinsTheme
+import com.iltonnet.botskins.ui.BotaoColetar
+import com.iltonnet.botskins.ui.CardSkin
+import com.iltonnet.botskins.ui.Contorno
+import com.iltonnet.botskins.ui.Fundo
+import com.iltonnet.botskins.ui.Pronto
+import com.iltonnet.botskins.ui.Raridade
+import com.iltonnet.botskins.ui.Superficie
+import com.iltonnet.botskins.ui.Texto
+import com.iltonnet.botskins.ui.TextoFraco
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
-
-private val DarkPalette = darkColorScheme(
-    primary = Color(0xFF00E676),
-    onPrimary = Color(0xFF062111),
-    secondary = Color(0xFF40C4FF),
-    background = Color(0xFF0D1117),
-    surface = Color(0xFF161B22),
-    surfaceVariant = Color(0xFF21262D),
-    onBackground = Color(0xFFE6EDF3),
-    onSurface = Color(0xFFE6EDF3)
-)
 
 class MainActivity : ComponentActivity() {
 
@@ -119,7 +118,7 @@ class MainActivity : ComponentActivity() {
         }
 
         setContent {
-            MaterialTheme(colorScheme = DarkPalette) {
+            BotSkinsTheme {
                 BotSkinsApp(
                     autoCollectRequested = autoCollectTrigger.value,
                     onAutoCollectConsumed = { autoCollectTrigger.value = false }
@@ -169,7 +168,6 @@ fun BotSkinsApp(
         launch {
             availableUpdate = updateChecker.checkForUpdate(BuildConfig.VERSION_NAME)
         }
-        // Atualiza contagem regressiva a cada 30s
         while (true) {
             delay(30_000L)
             ticker++
@@ -180,28 +178,35 @@ fun BotSkinsApp(
     var isDownloadingUpdate by remember { mutableStateOf(false) }
     var downloadProgress by remember { mutableIntStateOf(0) }
     var updateStatusMsg by remember { mutableStateOf("") }
-    var downloadedApkFile by remember { mutableStateOf<java.io.File?>(null) }
+    var downloadedApkFile by remember { mutableStateOf<File?>(null) }
 
     availableUpdate?.let { update ->
         AlertDialog(
             onDismissRequest = { if (!isDownloadingUpdate) availableUpdate = null },
-            title = { Text("🚀 Nova atualização (${update.latestVersion})") },
+            containerColor = Superficie,
+            title = { Text("🚀 Nova atualização (${update.latestVersion})", color = Texto, fontWeight = FontWeight.Bold) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(update.releaseNotes, fontSize = 13.sp)
+                    Text(update.releaseNotes, fontSize = 13.sp, color = Texto)
                     if (isDownloadingUpdate) {
-                        Text("Baixando atualização... $downloadProgress%", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text(
+                            "Baixando atualização... $downloadProgress%",
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            color = Ambar
+                        )
                         LinearProgressIndicator(
                             progress = { downloadProgress / 100f },
-                            modifier = Modifier.fillMaxWidth()
+                            modifier = Modifier.fillMaxWidth(),
+                            color = Ambar
                         )
                     } else if (updateStatusMsg.isNotBlank()) {
-                        Text(updateStatusMsg, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                        Text(updateStatusMsg, fontSize = 12.sp, color = Ambar)
                     } else {
                         Text(
                             "O download e a instalação acontecem direto por aqui, mantendo seus logins, histórico e Telegram.",
                             fontSize = 12.sp,
-                            color = Color(0xFF8B949E)
+                            color = TextoFraco
                         )
                     }
                 }
@@ -254,7 +259,7 @@ fun BotSkinsApp(
             dismissButton = {
                 if (!isDownloadingUpdate) {
                     TextButton(onClick = { availableUpdate = null }) {
-                        Text("Agora não")
+                        Text("Agora não", color = TextoFraco)
                     }
                 }
             }
@@ -316,7 +321,6 @@ fun BotSkinsApp(
         }
     }
 
-    // Se o usuário tocou na notificação de 24h, inicia a coleta automaticamente
     LaunchedEffect(autoCollectRequested) {
         if (autoCollectRequested) {
             selectedTab = 0
@@ -327,8 +331,9 @@ fun BotSkinsApp(
     }
 
     Scaffold(
+        containerColor = Fundo,
         bottomBar = {
-            NavigationBar(containerColor = Color(0xFF161B22)) {
+            NavigationBar(containerColor = Superficie) {
                 NavigationBarItem(
                     selected = selectedTab == 0,
                     onClick = { selectedTab = 0 },
@@ -347,8 +352,8 @@ fun BotSkinsApp(
                         rewards = store.getRewards()
                         selectedTab = 2
                     },
-                    icon = { Icon(Icons.Default.History, contentDescription = "Histórico") },
-                    label = { Text("Histórico") }
+                    icon = { Icon(Icons.Default.History, contentDescription = "Inventário") },
+                    label = { Text("Inventário") }
                 )
                 NavigationBarItem(
                     selected = selectedTab == 3,
@@ -362,7 +367,7 @@ fun BotSkinsApp(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(MaterialTheme.colorScheme.background)
+                .background(Fundo)
                 .padding(innerPadding)
         ) {
             when (selectedTab) {
@@ -411,7 +416,7 @@ fun BotSkinsApp(
                                 current.telegramToken,
                                 current.telegramChatId,
                                 current.telegramMainThreadId,
-                                "✅ <b>Bot Skins Android conectado com sucesso!</b>"
+                                "✅ <b>Bot Skins Android v${BuildConfig.VERSION_NAME} conectado!</b>"
                             )
                             onResult(if (ok) "✅ Mensagem enviada ao Telegram!" else "❌ Falha ao enviar. Confira Token/Chat ID.")
                         }
@@ -435,9 +440,9 @@ private fun DashboardScreen(
     onToggleSite: (SiteId, Boolean) -> Unit,
     onResetCooldown: (SiteId) -> Unit
 ) {
-    // força recomposição quando ticker mudar
     val _tick = ticker
     val totalValue = remember(rewards) { rewards.sumOf { it.valueFloat ?: 0.0 } }
+    val readyCount = SiteId.entries.count { settings.isSiteEnabled(it) && store.canCollectNow(it) }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
@@ -445,42 +450,65 @@ private fun DashboardScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            Text(
-                text = "🎮 Bot Skins",
-                fontSize = 24.sp,
-                fontWeight = FontWeight.Bold,
-                color = MaterialTheme.colorScheme.onBackground
-            )
-            Text(
-                text = "Coleta diária automática pelo celular (IP residencial)",
-                fontSize = 13.sp,
-                color = Color(0xFF8B949E)
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text(
+                        text = "BOT SKINS",
+                        fontSize = 22.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Texto,
+                        letterSpacing = 1.sp
+                    )
+                    Text(
+                        text = "Coleta diária CS2 • ${settings.userLabel}",
+                        fontSize = 12.sp,
+                        color = TextoFraco
+                    )
+                }
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(Superficie)
+                        .padding(horizontal = 10.dp, vertical = 5.dp)
+                ) {
+                    Text(
+                        text = "v${BuildConfig.VERSION_NAME}",
+                        fontSize = 11.sp,
+                        color = Ambar,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
         }
 
         item {
             Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                shape = RoundedCornerShape(16.dp),
+                colors = CardDefaults.cardColors(containerColor = Superficie),
+                border = BorderStroke(1.dp, Contorno),
+                shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp),
+                        .padding(14.dp),
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
                     Column {
-                        Text("Skins coletadas", fontSize = 12.sp, color = Color(0xFF8B949E))
-                        Text("${rewards.size}", fontSize = 26.sp, fontWeight = FontWeight.Bold)
+                        Text("Skins coletadas", fontSize = 12.sp, color = TextoFraco)
+                        Text("${rewards.size}", fontSize = 28.sp, fontWeight = FontWeight.Bold, color = Texto)
                     }
                     Column(horizontalAlignment = Alignment.End) {
-                        Text("Total acumulado", fontSize = 12.sp, color = Color(0xFF8B949E))
+                        Text("Valor acumulado", fontSize = 12.sp, color = TextoFraco)
                         Text(
-                            text = String.format(Locale.US, "%.2f", totalValue),
-                            fontSize = 26.sp,
+                            text = "R$ ${String.format(Locale.US, "%.2f", totalValue)}",
+                            fontSize = 28.sp,
                             fontWeight = FontWeight.Bold,
-                            color = MaterialTheme.colorScheme.primary
+                            color = Ambar
                         )
                     }
                 }
@@ -488,39 +516,31 @@ private fun DashboardScreen(
         }
 
         item {
-            Button(
-                onClick = onStartCollect,
-                enabled = !isCollecting,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(54.dp),
-                shape = RoundedCornerShape(14.dp),
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary)
-            ) {
-                Icon(Icons.Default.PlayArrow, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text(
-                    text = if (isCollecting) "Coletando skins..." else "Coletar Agora",
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
+            BotaoColetar(
+                coletando = isCollecting,
+                prontas = readyCount,
+                onClick = onStartCollect
+            )
             if (isCollecting) {
                 Spacer(Modifier.height(8.dp))
-                LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                LinearProgressIndicator(
+                    modifier = Modifier.fillMaxWidth(),
+                    color = Ambar,
+                    trackColor = Contorno
+                )
             }
         }
 
-        // Quando estiver coletando, exibe o WebView ao vivo para o usuário acompanhar ou clicar em Turnstile se aparecer
         if (isCollecting) {
             item {
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                    colors = CardDefaults.cardColors(containerColor = Superficie),
+                    border = BorderStroke(1.dp, Contorno),
                     shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Text("Navegador ao vivo", fontWeight = FontWeight.SemiBold, fontSize = 13.sp)
+                    Column(modifier = Modifier.padding(14.dp)) {
+                        Text("Navegador ao vivo", fontWeight = FontWeight.SemiBold, fontSize = 13.sp, color = Texto)
                         Spacer(Modifier.height(8.dp))
                         AndroidView(
                             factory = { webView },
@@ -537,15 +557,15 @@ private fun DashboardScreen(
         if (liveLogs.isNotEmpty()) {
             item {
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF0B0F14)),
-                    shape = RoundedCornerShape(12.dp),
+                    colors = CardDefaults.cardColors(containerColor = Superficie),
+                    border = BorderStroke(1.dp, Contorno),
+                    shape = RoundedCornerShape(14.dp),
                     modifier = Modifier.fillMaxWidth()
                 ) {
-                    Column(modifier = Modifier.padding(12.dp)) {
-                        Text("Log da execução", fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = Color(0xFF8B949E))
-                        Spacer(Modifier.height(6.dp))
-                        liveLogs.takeLast(8).forEach { line ->
-                            Text(line, fontSize = 12.sp, color = Color(0xFFD0D7DE))
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                        Text("Atividade recente", fontWeight = FontWeight.SemiBold, fontSize = 12.sp, color = Ambar)
+                        liveLogs.takeLast(6).forEach { line ->
+                            Text(line, fontSize = 12.sp, color = Texto)
                         }
                     }
                 }
@@ -554,9 +574,10 @@ private fun DashboardScreen(
 
         item {
             Text(
-                text = "Sites configurados (cooldown 24h)",
+                text = "Caixas configuradas (24h)",
                 fontWeight = FontWeight.SemiBold,
                 fontSize = 15.sp,
+                color = Texto,
                 modifier = Modifier.padding(top = 4.dp)
             )
         }
@@ -564,8 +585,11 @@ private fun DashboardScreen(
         items(SiteId.entries) { site ->
             val remMs = store.getRemainingCooldownMs(site)
             val enabled = settings.isSiteEnabled(site)
+            val isReady = enabled && remMs == 0L
+
             Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+                colors = CardDefaults.cardColors(containerColor = Superficie),
+                border = BorderStroke(1.dp, if (isReady) Pronto.copy(alpha = 0.45f) else Contorno),
                 shape = RoundedCornerShape(14.dp),
                 modifier = Modifier.fillMaxWidth()
             ) {
@@ -576,18 +600,40 @@ private fun DashboardScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(site.displayName, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                        val statusText = when {
-                            !enabled -> "Desativado"
-                            remMs == 0L -> "🟢 Pronto para coletar"
-                            else -> "⏳ Faltam ${formatDuration(remMs)}"
+                    Row(
+                        modifier = Modifier.weight(1f),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(9.dp)
+                                .clip(CircleShape)
+                                .background(
+                                    when {
+                                        !enabled -> Contorno
+                                        isReady -> Pronto
+                                        else -> Ambar
+                                    }
+                                )
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Column {
+                            Text(site.displayName, fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Texto)
+                            val statusText = when {
+                                !enabled -> "Desativado"
+                                isReady -> "Pronta para coletar"
+                                else -> "Faltam ${formatDuration(remMs)}"
+                            }
+                            Text(
+                                text = statusText,
+                                fontSize = 12.sp,
+                                color = if (isReady) Pronto else TextoFraco
+                            )
                         }
-                        Text(statusText, fontSize = 12.sp, color = Color(0xFF8B949E))
                     }
                     if (remMs > 0L) {
                         IconButton(onClick = { onResetCooldown(site) }) {
-                            Icon(Icons.Default.Refresh, contentDescription = "Resetar cooldown", tint = Color(0xFF8B949E))
+                            Icon(Icons.Default.Refresh, contentDescription = "Resetar cooldown", tint = TextoFraco)
                         }
                     }
                     Switch(checked = enabled, onCheckedChange = { onToggleSite(site, it) })
@@ -608,12 +654,12 @@ private fun LoginBrowserScreen(webView: WebView) {
     )
     var selectedLink by remember { mutableStateOf(quickLinks[1].first) }
 
-    Column(modifier = Modifier.fillMaxSize()) {
-        Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+    Column(modifier = Modifier.fillMaxSize().background(Fundo)) {
+        Column(modifier = Modifier.padding(horizontal = 16.dp, vertical = 10.dp)) {
             Text(
-                text = "Faça login 1 vez na Steam e nos sites abaixo:",
+                text = "Sessões (faça login 1 vez):",
                 fontSize = 13.sp,
-                color = Color(0xFF8B949E)
+                color = TextoFraco
             )
             Spacer(Modifier.height(6.dp))
             LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -641,61 +687,71 @@ private fun LoginBrowserScreen(webView: WebView) {
 
 @Composable
 private fun HistoryScreen(rewards: List<SkinReward>) {
-    val dateFmt = remember { SimpleDateFormat("dd/MM/yyyy HH:mm", Locale.getDefault()) }
+    val dateFmt = remember { SimpleDateFormat("dd/MM HH:mm", Locale.getDefault()) }
+    var selectedSiteFilter by remember { mutableStateOf("Todos") }
+    val sites = remember(rewards) {
+        listOf("Todos") + rewards.map { it.siteName }.distinct()
+    }
+    val filtered = remember(rewards, selectedSiteFilter) {
+        if (selectedSiteFilter == "Todos") rewards
+        else rewards.filter { it.siteName == selectedSiteFilter }
+    }
 
     if (rewards.isEmpty()) {
         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
-            Text("Nenhuma skin coletada ainda.", color = Color(0xFF8B949E))
+            Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("🔫", fontSize = 36.sp)
+                Text("Nenhuma skin coletada ainda", color = Texto, fontWeight = FontWeight.SemiBold)
+                Text("Toque em 'Coletar agora' na aba Início.", color = TextoFraco, fontSize = 13.sp)
+            }
         }
         return
     }
 
-    LazyColumn(
+    LazyVerticalGrid(
+        columns = GridCells.Fixed(2),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(16.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        horizontalArrangement = Arrangement.spacedBy(12.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        item {
-            Text("Histórico de Skins (${rewards.size})", fontSize = 20.sp, fontWeight = FontWeight.Bold)
-        }
-        items(rewards) { reward ->
-            Card(
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                shape = RoundedCornerShape(14.dp),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(12.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (!reward.imageUrl.isNullOrBlank()) {
-                        AsyncImage(
-                            model = reward.imageUrl,
-                            contentDescription = reward.fullName,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier
-                                .size(64.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(Color(0xFF0D1117))
-                                .padding(4.dp)
-                        )
-                        Spacer(Modifier.width(12.dp))
+        item(span = { GridItemSpan(2) }) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "Inventário (${filtered.size})",
+                    fontSize = 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    color = Texto
+                )
+                if (sites.size > 2) {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(sites) { site ->
+                            FilterChip(
+                                selected = selectedSiteFilter == site,
+                                onClick = { selectedSiteFilter = site },
+                                label = { Text(site, fontSize = 12.sp) }
+                            )
+                        }
                     }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(reward.fullName, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                        Text("${reward.siteName} • ${reward.rarity}", fontSize = 12.sp, color = Color(0xFF8B949E))
-                        Text(dateFmt.format(Date(reward.timestampMs)), fontSize = 11.sp, color = Color(0xFF6E7681))
-                    }
-                    Text(
-                        text = reward.valueDisplay,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontSize = 14.sp
-                    )
                 }
             }
+        }
+
+        items(filtered) { reward ->
+            val shortOrigin = reward.siteName
+                .replace("CSGO-SKINS ", "")
+                .replace("(", "")
+                .replace(")", "")
+            CardSkin(
+                nome = reward.fullName,
+                imagem = reward.imageUrl,
+                desgaste = reward.rarity,
+                raridade = Raridade.fromText(reward.rarityTier),
+                floatValue = reward.floatValue,
+                origem = shortOrigin,
+                data = dateFmt.format(Date(reward.timestampMs)),
+                valor = reward.valueDisplay
+            )
         }
     }
 }
@@ -732,107 +788,125 @@ private fun SettingsScreen(
             .padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Configurações", fontSize = 22.sp, fontWeight = FontWeight.Bold)
+        Text("Ajustes", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Texto)
 
-        OutlinedTextField(
-            value = userLabel,
-            onValueChange = { userLabel = it },
-            label = { Text("Nome do perfil (exibido nos relatórios)") },
-            singleLine = true,
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Superficie),
+            border = BorderStroke(1.dp, Contorno),
+            shape = RoundedCornerShape(14.dp),
             modifier = Modifier.fillMaxWidth()
-        )
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Trocar e restaurar nick 'SKINS' na Steam", fontWeight = FontWeight.Medium)
-                Text("Adiciona SKINS para abrir a CS2 Case e volta o original.", fontSize = 12.sp, color = Color(0xFF8B949E))
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("Perfil & Automação", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Ambar)
+
+                OutlinedTextField(
+                    value = userLabel,
+                    onValueChange = { userLabel = it },
+                    label = { Text("Nome do perfil") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Trocar e restaurar nick 'SKINS'", fontWeight = FontWeight.Medium, color = Texto)
+                        Text("Adiciona SKINS para abrir a CS2 Case e volta o original.", fontSize = 12.sp, color = TextoFraco)
+                    }
+                    Switch(checked = autoSwapNick, onCheckedChange = { autoSwapNick = it })
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("Lembrete diário (24h)", fontWeight = FontWeight.Medium, color = Texto)
+                        Text("Avisa no celular quando as caixas liberarem.", fontSize = 12.sp, color = TextoFraco)
+                    }
+                    Switch(checked = reminder24h, onCheckedChange = { reminder24h = it })
+                }
             }
-            Switch(checked = autoSwapNick, onCheckedChange = { autoSwapNick = it })
         }
 
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Superficie),
+            border = BorderStroke(1.dp, Contorno),
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth()
         ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text("Notificação diária (24h)", fontWeight = FontWeight.Medium)
-                Text("Avisa no celular quando as caixas liberarem.", fontSize = 12.sp, color = Color(0xFF8B949E))
+            Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Telegram", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Ambar)
+
+                OutlinedTextField(
+                    value = token,
+                    onValueChange = { token = it },
+                    label = { Text("Telegram Bot Token") },
+                    visualTransformation = PasswordVisualTransformation(),
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                OutlinedTextField(
+                    value = chatId,
+                    onValueChange = { chatId = it },
+                    label = { Text("Chat ID") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(
+                        value = mainThreadId,
+                        onValueChange = { mainThreadId = it },
+                        label = { Text("Tópico Principal") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    OutlinedTextField(
+                        value = errorThreadId,
+                        onValueChange = { errorThreadId = it },
+                        label = { Text("Tópico de Erros") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
+                    Button(
+                        onClick = {
+                            onSave(buildUpdated())
+                            feedback = "✅ Configurações salvas!"
+                        },
+                        modifier = Modifier.weight(1f).height(48.dp)
+                    ) {
+                        Text("Salvar", fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(
+                        onClick = {
+                            val updated = buildUpdated()
+                            onSave(updated)
+                            feedback = "Enviando teste..."
+                            onTestTelegram(updated) { msg -> feedback = msg }
+                        },
+                        modifier = Modifier.weight(1f).height(48.dp)
+                    ) {
+                        Text("Testar")
+                    }
+                }
+
+                if (feedback.isNotBlank()) {
+                    Text(feedback, fontSize = 13.sp, color = Pronto)
+                }
             }
-            Switch(checked = reminder24h, onCheckedChange = { reminder24h = it })
         }
 
-        Spacer(Modifier.height(4.dp))
-        Text("Notificações Telegram (Opcional)", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
-
-        OutlinedTextField(
-            value = token,
-            onValueChange = { token = it },
-            label = { Text("Telegram Bot Token") },
-            visualTransformation = PasswordVisualTransformation(),
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-        OutlinedTextField(
-            value = chatId,
-            onValueChange = { chatId = it },
-            label = { Text("Chat ID") },
-            singleLine = true,
-            modifier = Modifier.fillMaxWidth()
-        )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-            OutlinedTextField(
-                value = mainThreadId,
-                onValueChange = { mainThreadId = it },
-                label = { Text("Tópico Principal") },
-                singleLine = true,
-                modifier = Modifier.weight(1f)
-            )
-            OutlinedTextField(
-                value = errorThreadId,
-                onValueChange = { errorThreadId = it },
-                label = { Text("Tópico de Erros") },
-                singleLine = true,
-                modifier = Modifier.weight(1f)
-            )
-        }
-
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-            Button(
-                onClick = {
-                    onSave(buildUpdated())
-                    feedback = "✅ Configurações salvas!"
-                },
-                modifier = Modifier.weight(1f)
-            ) {
-                Text("Salvar")
-            }
-            OutlinedButton(
-                onClick = {
-                    val updated = buildUpdated()
-                    onSave(updated)
-                    feedback = "Enviando teste..."
-                    onTestTelegram(updated) { msg -> feedback = msg }
-                },
-                modifier = Modifier.weight(1f)
-            ) {
-                Text("Testar Telegram")
-            }
-        }
-
-        if (feedback.isNotBlank()) {
-            Text(feedback, fontSize = 13.sp, color = MaterialTheme.colorScheme.primary)
-        }
-
-        Spacer(Modifier.height(8.dp))
         Text(
-            text = "Bot Skins v${BuildConfig.VERSION_NAME} • Atualização automática via GitHub Releases",
+            text = "Bot Skins v${BuildConfig.VERSION_NAME} • Atualização automática in-app",
             fontSize = 11.sp,
-            color = Color(0xFF6E7681)
+            color = TextoFraco
         )
     }
 }

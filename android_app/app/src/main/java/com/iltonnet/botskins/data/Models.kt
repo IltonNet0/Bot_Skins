@@ -36,6 +36,8 @@ data class SkinReward(
     val gunName: String,
     val skinName: String,
     val rarity: String,
+    val rarityTier: String = "Consumidor",
+    val floatValue: Double? = null,
     val valueDisplay: String,
     val valueFloat: Double?,
     val imageUrl: String?,
