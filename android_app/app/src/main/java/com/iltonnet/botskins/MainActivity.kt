@@ -5,11 +5,14 @@ import android.annotation.SuppressLint
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.view.View
+import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
+import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -395,7 +398,7 @@ fun BotSkinsApp(
                     }
                 )
 
-                1 -> LoginBrowserScreen(webView = sharedWebView)
+                1 -> LoginBrowserScreen()
 
                 2 -> HistoryScreen(rewards = rewards)
 
@@ -643,36 +646,134 @@ private fun DashboardScreen(
     }
 }
 
+@SuppressLint("SetJavaScriptEnabled")
 @Composable
-private fun LoginBrowserScreen(webView: WebView) {
-    val quickLinks = listOf(
-        "Steam" to "https://steamcommunity.com/login/home/",
-        "CSGO-SKINS" to "https://csgo-skins.com/case/daily-case",
-        "CS2 Case" to "https://csgo-skins.com/case/cs2-case",
-        "Skin.Club" to "https://skin.club/pt/cases/open/lvl-3",
-        "Key-Drop" to "https://key-drop.com/pt/daily-case/level/0"
-    )
+private fun LoginBrowserScreen() {
+    val context = LocalContext.current
+    val quickLinks = remember {
+        listOf(
+            "Steam" to "https://steamcommunity.com/login/home/",
+            "CSGO-SKINS" to "https://csgo-skins.com/case/daily-case",
+            "CS2 Case" to "https://csgo-skins.com/case/cs2-case",
+            "Skin.Club" to "https://skin.club/pt/cases/open/lvl-3",
+            "Key-Drop" to "https://key-drop.com/pt/daily-case/level/0"
+        )
+    }
     var selectedLink by remember { mutableStateOf(quickLinks[1].first) }
+    var loadProgress by remember { mutableIntStateOf(0) }
+    val webViewsMap = remember { mutableMapOf<String, WebView>() }
+
+    fun getOrCreateWebView(label: String, url: String): WebView {
+        return webViewsMap.getOrPut(label) {
+            WebView(context).apply {
+                layoutParams = FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT
+                )
+                setLayerType(View.LAYER_TYPE_HARDWARE, null)
+                settings.apply {
+                    javaScriptEnabled = true
+                    domStorageEnabled = true
+                    databaseEnabled = true
+                    useWideViewPort = true
+                    loadWithOverviewMode = true
+                    cacheMode = WebSettings.LOAD_DEFAULT
+                    javaScriptCanOpenWindowsAutomatically = true
+                    mixedContentMode = WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+                    userAgentString = userAgentString.replace("; wv", "")
+                }
+                val wv = this
+                CookieManager.getInstance().apply {
+                    setAcceptCookie(true)
+                    setAcceptThirdPartyCookies(wv, true)
+                }
+                webViewClient = object : WebViewClient() {
+                    override fun onPageFinished(view: WebView?, finishedUrl: String?) {
+                        super.onPageFinished(view, finishedUrl)
+                        CookieManager.getInstance().flush()
+                    }
+                }
+                webChromeClient = object : WebChromeClient() {
+                    override fun onProgressChanged(view: WebView?, newProgress: Int) {
+                        if (selectedLink == label) {
+                            loadProgress = newProgress
+                        }
+                    }
+                }
+                loadUrl(url)
+            }
+        }
+    }
 
     Column(modifier = Modifier.fillMaxSize().background(Fundo)) {
-        LazyRow(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(start = 12.dp, end = 4.dp, top = 6.dp, bottom = 6.dp),
+            verticalAlignment = Alignment.CenterVertically
         ) {
-            items(quickLinks) { (label, url) ->
-                FilterChip(
-                    selected = selectedLink == label,
-                    onClick = {
-                        selectedLink = label
-                        webView.loadUrl(url)
-                    },
-                    label = { Text(label) }
-                )
+            LazyRow(
+                modifier = Modifier.weight(1f),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(quickLinks) { (label, _) ->
+                    FilterChip(
+                        selected = selectedLink == label,
+                        onClick = {
+                            if (selectedLink != label) {
+                                selectedLink = label
+                                loadProgress = webViewsMap[label]?.progress ?: 10
+                            }
+                        },
+                        label = { Text(label) }
+                    )
+                }
+            }
+            IconButton(
+                onClick = {
+                    val currentWv = webViewsMap[selectedLink]
+                    if (currentWv != null) {
+                        loadProgress = 10
+                        currentWv.stopLoading()
+                        currentWv.reload()
+                    }
+                }
+            ) {
+                Icon(Icons.Default.Refresh, contentDescription = "Recarregar página", tint = TextoFraco)
             }
         }
 
+        if (loadProgress in 1..99) {
+            LinearProgressIndicator(
+                progress = { loadProgress / 100f },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(2.dp),
+                color = Ambar,
+                trackColor = Contorno
+            )
+        }
+
         AndroidView(
-            factory = { webView },
+            factory = { ctx -> FrameLayout(ctx) },
+            update = { container ->
+                val targetUrl = quickLinks.first { it.first == selectedLink }.second
+                val activeWv = getOrCreateWebView(selectedLink, targetUrl)
+                if (activeWv.parent == null) {
+                    container.addView(activeWv)
+                }
+                for ((label, wv) in webViewsMap) {
+                    if (label == selectedLink) {
+                        if (wv.visibility != View.VISIBLE) {
+                            wv.visibility = View.VISIBLE
+                            wv.onResume()
+                        }
+                    } else if (wv.visibility != View.GONE) {
+                        wv.visibility = View.GONE
+                        wv.onPause()
+                    }
+                }
+            },
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
