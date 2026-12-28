@@ -12,8 +12,13 @@ android {
         applicationId = "com.iltonnet.botskins"
         minSdk = 26
         targetSdk = 35
-        versionCode = 7
-        versionName = "1.3.2"
+        versionCode = 8
+        versionName = "2.0.0"
+
+        val supabaseUrl = (System.getenv("SUPABASE_URL") ?: "").replace("\"", "")
+        val supabaseAnonKey = (System.getenv("SUPABASE_ANON_KEY") ?: "").replace("\"", "")
+        buildConfigField("String", "SUPABASE_URL", "\"$supabaseUrl\"")
+        buildConfigField("String", "SUPABASE_ANON_KEY", "\"$supabaseAnonKey\"")
     }
 
     val keystorePath = System.getenv("ANDROID_KEYSTORE_PATH")

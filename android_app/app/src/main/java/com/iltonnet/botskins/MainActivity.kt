@@ -86,19 +86,26 @@ import com.iltonnet.botskins.automation.ReminderWorker
 import com.iltonnet.botskins.automation.WebViewAutomationEngine
 import com.iltonnet.botskins.data.AppSettings
 import com.iltonnet.botskins.data.AppUpdateInfo
+import com.iltonnet.botskins.data.AuthResult
+import com.iltonnet.botskins.data.ErrorLogStore
 import com.iltonnet.botskins.data.LocalStore
 import com.iltonnet.botskins.data.SiteId
 import com.iltonnet.botskins.data.SkinReward
-import com.iltonnet.botskins.data.TelegramClient
+import com.iltonnet.botskins.data.SupabaseClient
 import com.iltonnet.botskins.data.UpdateChecker
+import com.iltonnet.botskins.data.UserSession
 import com.iltonnet.botskins.ui.Ambar
+import com.iltonnet.botskins.ui.AuthScreen
 import com.iltonnet.botskins.ui.BotSkinsTheme
 import com.iltonnet.botskins.ui.BotaoColetar
 import com.iltonnet.botskins.ui.CardSkin
 import com.iltonnet.botskins.ui.Contorno
+import com.iltonnet.botskins.ui.ErrorLogsDialog
 import com.iltonnet.botskins.ui.Fundo
+import com.iltonnet.botskins.ui.PendingApprovalScreen
 import com.iltonnet.botskins.ui.Pronto
 import com.iltonnet.botskins.ui.Raridade
+import com.iltonnet.botskins.ui.ReportBugDialog
 import com.iltonnet.botskins.ui.Superficie
 import com.iltonnet.botskins.ui.Texto
 import com.iltonnet.botskins.ui.TextoFraco
@@ -147,19 +154,23 @@ fun BotSkinsApp(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val store = remember { LocalStore(context) }
-    val telegram = remember { TelegramClient() }
+    val errorLogs = remember { ErrorLogStore(context) }
+    val supabase = remember { SupabaseClient(context) }
     val updateChecker = remember { UpdateChecker() }
-    val engine = remember { WebViewAutomationEngine(store, telegram) }
+    val engine = remember { WebViewAutomationEngine(store, errorLogs) }
 
+    var userSession by remember { mutableStateOf(supabase.getSavedSession()) }
     var selectedTab by remember { mutableIntStateOf(0) }
     var settings by remember { mutableStateOf(store.getSettings()) }
     var rewards by remember { mutableStateOf(store.getRewards()) }
     var isCollecting by remember { mutableStateOf(false) }
     var ticker by remember { mutableIntStateOf(0) }
     var availableUpdate by remember { mutableStateOf<AppUpdateInfo?>(null) }
+    var showReportDialog by remember { mutableStateOf(false) }
+    var showLogsDialog by remember { mutableStateOf(false) }
     val liveLogs = remember { mutableStateListOf<String>() }
 
-    // Permissão de notificação no Android 13+ e verificação automática de atualização ao abrir
+    // Permissão de notificação, verificação automática de atualização e validação de sessão Supabase
     val notifPermLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { }
@@ -170,6 +181,15 @@ fun BotSkinsApp(
         }
         launch {
             availableUpdate = updateChecker.checkForUpdate(BuildConfig.VERSION_NAME)
+        }
+        launch {
+            val saved = userSession
+            if (saved != null && supabase.isConfigured()) {
+                val res = supabase.refreshAndCheckAccess(saved)
+                if (res is AuthResult.Success) {
+                    userSession = res.session
+                }
+            }
         }
         while (true) {
             delay(30_000L)
@@ -317,7 +337,7 @@ fun BotSkinsApp(
                 }
             } catch (e: Exception) {
                 liveLogs.add("❌ Erro: ${e.message}")
-                telegram.sendError(settings, "APP / COLETA", e.message ?: "Erro desconhecido")
+                errorLogs.addLog("APP / COLETA", e.message ?: "Erro desconhecido")
             } finally {
                 isCollecting = false
             }
@@ -325,12 +345,62 @@ fun BotSkinsApp(
     }
 
     LaunchedEffect(autoCollectRequested) {
-        if (autoCollectRequested) {
+        if (autoCollectRequested && (!supabase.isConfigured() || userSession?.isActive == true)) {
             selectedTab = 0
             onAutoCollectConsumed()
             delay(800L)
             startCollection()
         }
+    }
+
+    // Controle de acesso via Supabase (quando configurado no build)
+    if (supabase.isConfigured()) {
+        val currentSession = userSession
+        if (currentSession == null) {
+            AuthScreen(
+                supabase = supabase,
+                onAuthenticated = { logged ->
+                    userSession = logged
+                    if (logged.displayName.isNotBlank()) {
+                        settings = settings.copy(userLabel = logged.displayName)
+                        store.saveSettings(settings)
+                    }
+                }
+            )
+            return
+        }
+        if (!currentSession.isActive) {
+            PendingApprovalScreen(
+                session = currentSession,
+                supabase = supabase,
+                onUpdated = { updated -> userSession = updated },
+                onLogout = {
+                    supabase.clearSession()
+                    userSession = null
+                }
+            )
+            return
+        }
+    }
+
+    if (showReportDialog) {
+        ReportBugDialog(
+            session = userSession,
+            supabase = supabase,
+            errorLogs = errorLogs,
+            onDismiss = { showReportDialog = false }
+        )
+    }
+
+    if (showLogsDialog) {
+        ErrorLogsDialog(
+            logs = errorLogs.getLogs(),
+            onClear = {
+                errorLogs.clearLogs()
+                showLogsDialog = false
+            },
+            onDismiss = { showLogsDialog = false }
+        )
     }
 
     Scaffold(
@@ -404,6 +474,8 @@ fun BotSkinsApp(
 
                 3 -> SettingsScreen(
                     initialSettings = settings,
+                    session = userSession,
+                    errorLogsCount = errorLogs.getLogs().size,
                     onSave = { updated ->
                         settings = updated
                         store.saveSettings(updated)
@@ -413,16 +485,11 @@ fun BotSkinsApp(
                             ReminderWorker.cancel(context)
                         }
                     },
-                    onTestTelegram = { current, onResult ->
-                        scope.launch {
-                            val ok = telegram.sendMessage(
-                                current.telegramToken,
-                                current.telegramChatId,
-                                current.telegramMainThreadId,
-                                "✅ <b>Bot Skins Android v${BuildConfig.VERSION_NAME} conectado!</b>"
-                            )
-                            onResult(if (ok) "✅ Mensagem enviada ao Telegram!" else "❌ Falha ao enviar. Confira Token/Chat ID.")
-                        }
+                    onOpenReport = { showReportDialog = true },
+                    onOpenLogs = { showLogsDialog = true },
+                    onLogout = {
+                        supabase.clearSession()
+                        userSession = null
                     }
                 )
             }
@@ -855,26 +922,22 @@ private fun HistoryScreen(rewards: List<SkinReward>) {
 @Composable
 private fun SettingsScreen(
     initialSettings: AppSettings,
+    session: UserSession?,
+    errorLogsCount: Int,
     onSave: (AppSettings) -> Unit,
-    onTestTelegram: (AppSettings, (String) -> Unit) -> Unit
+    onOpenReport: () -> Unit,
+    onOpenLogs: () -> Unit,
+    onLogout: () -> Unit
 ) {
     var userLabel by remember { mutableStateOf(initialSettings.userLabel) }
     var autoSwapNick by remember { mutableStateOf(initialSettings.autoSwapCs2Nick) }
     var reminder24h by remember { mutableStateOf(initialSettings.enableReminder24h) }
-    var token by remember { mutableStateOf(initialSettings.telegramToken) }
-    var chatId by remember { mutableStateOf(initialSettings.telegramChatId) }
-    var mainThreadId by remember { mutableStateOf(initialSettings.telegramMainThreadId) }
-    var errorThreadId by remember { mutableStateOf(initialSettings.telegramErrorThreadId) }
     var feedback by remember { mutableStateOf("") }
 
     fun buildUpdated() = initialSettings.copy(
         userLabel = userLabel.ifBlank { "Jogador" },
         autoSwapCs2Nick = autoSwapNick,
-        enableReminder24h = reminder24h,
-        telegramToken = token.trim(),
-        telegramChatId = chatId.trim(),
-        telegramMainThreadId = mainThreadId.trim(),
-        telegramErrorThreadId = errorThreadId.trim()
+        enableReminder24h = reminder24h
     )
 
     Column(
@@ -885,6 +948,31 @@ private fun SettingsScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Text("Ajustes", fontSize = 22.sp, fontWeight = FontWeight.Bold, color = Texto)
+
+        if (session != null) {
+            Card(
+                colors = CardDefaults.cardColors(containerColor = Superficie),
+                border = BorderStroke(1.dp, Contorno),
+                shape = RoundedCornerShape(14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Conta", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Ambar)
+                    Text(session.email, fontWeight = FontWeight.Medium, color = Texto)
+                    Text(
+                        "Status: Ativo • Plano: ${session.plan}",
+                        fontSize = 12.sp,
+                        color = Pronto
+                    )
+                    OutlinedButton(
+                        onClick = onLogout,
+                        modifier = Modifier.fillMaxWidth().height(48.dp)
+                    ) {
+                        Text("Sair da conta", color = TextoFraco)
+                    }
+                }
+            }
+        }
 
         Card(
             colors = CardDefaults.cardColors(containerColor = Superficie),
@@ -926,6 +1014,20 @@ private fun SettingsScreen(
                     }
                     Switch(checked = reminder24h, onCheckedChange = { reminder24h = it })
                 }
+
+                Button(
+                    onClick = {
+                        onSave(buildUpdated())
+                        feedback = "✅ Configurações salvas!"
+                    },
+                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                ) {
+                    Text("Salvar alterações", fontWeight = FontWeight.Bold)
+                }
+
+                if (feedback.isNotBlank()) {
+                    Text(feedback, fontSize = 13.sp, color = Pronto)
+                }
             }
         }
 
@@ -936,65 +1038,23 @@ private fun SettingsScreen(
             modifier = Modifier.fillMaxWidth()
         ) {
             Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Telegram", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Ambar)
-
-                OutlinedTextField(
-                    value = token,
-                    onValueChange = { token = it },
-                    label = { Text("Telegram Bot Token") },
-                    visualTransformation = PasswordVisualTransformation(),
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
+                Text("Suporte & Report de Erros", fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = Ambar)
+                Text(
+                    "Encontrou alguma falha em algum site ou na coleta? Envie um report com os logs automáticos para análise.",
+                    fontSize = 12.sp,
+                    color = TextoFraco
                 )
-                OutlinedTextField(
-                    value = chatId,
-                    onValueChange = { chatId = it },
-                    label = { Text("Chat ID") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
-                    OutlinedTextField(
-                        value = mainThreadId,
-                        onValueChange = { mainThreadId = it },
-                        label = { Text("Tópico Principal") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
-                    OutlinedTextField(
-                        value = errorThreadId,
-                        onValueChange = { errorThreadId = it },
-                        label = { Text("Tópico de Erros") },
-                        singleLine = true,
-                        modifier = Modifier.weight(1f)
-                    )
+                Button(
+                    onClick = onOpenReport,
+                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                ) {
+                    Text("Reportar um problema", fontWeight = FontWeight.Bold)
                 }
-
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), modifier = Modifier.fillMaxWidth()) {
-                    Button(
-                        onClick = {
-                            onSave(buildUpdated())
-                            feedback = "✅ Configurações salvas!"
-                        },
-                        modifier = Modifier.weight(1f).height(48.dp)
-                    ) {
-                        Text("Salvar", fontWeight = FontWeight.Bold)
-                    }
-                    OutlinedButton(
-                        onClick = {
-                            val updated = buildUpdated()
-                            onSave(updated)
-                            feedback = "Enviando teste..."
-                            onTestTelegram(updated) { msg -> feedback = msg }
-                        },
-                        modifier = Modifier.weight(1f).height(48.dp)
-                    ) {
-                        Text("Testar")
-                    }
-                }
-
-                if (feedback.isNotBlank()) {
-                    Text(feedback, fontSize = 13.sp, color = Pronto)
+                OutlinedButton(
+                    onClick = onOpenLogs,
+                    modifier = Modifier.fillMaxWidth().height(48.dp)
+                ) {
+                    Text("Ver Log de Erros ($errorLogsCount)")
                 }
             }
         }

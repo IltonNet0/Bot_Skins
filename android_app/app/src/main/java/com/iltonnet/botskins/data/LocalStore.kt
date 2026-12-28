@@ -26,11 +26,7 @@ class LocalStore(context: Context) {
                 enableSkinClub = o.optBoolean("enableSkinClub", false),
                 enableKeyDrop = o.optBoolean("enableKeyDrop", false),
                 autoSwapCs2Nick = o.optBoolean("autoSwapCs2Nick", true),
-                enableReminder24h = o.optBoolean("enableReminder24h", true),
-                telegramToken = o.optString("telegramToken", ""),
-                telegramChatId = o.optString("telegramChatId", ""),
-                telegramMainThreadId = o.optString("telegramMainThreadId", ""),
-                telegramErrorThreadId = o.optString("telegramErrorThreadId", "")
+                enableReminder24h = o.optBoolean("enableReminder24h", true)
             )
         } catch (_: Exception) {
             AppSettings()
@@ -46,10 +42,6 @@ class LocalStore(context: Context) {
             put("enableKeyDrop", settings.enableKeyDrop)
             put("autoSwapCs2Nick", settings.autoSwapCs2Nick)
             put("enableReminder24h", settings.enableReminder24h)
-            put("telegramToken", settings.telegramToken.trim())
-            put("telegramChatId", settings.telegramChatId.trim())
-            put("telegramMainThreadId", settings.telegramMainThreadId.trim())
-            put("telegramErrorThreadId", settings.telegramErrorThreadId.trim())
         }
         prefs.edit().putString(KEY_SETTINGS, o.toString()).apply()
     }

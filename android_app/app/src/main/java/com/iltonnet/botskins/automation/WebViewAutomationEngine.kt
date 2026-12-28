@@ -3,10 +3,10 @@ package com.iltonnet.botskins.automation
 import android.webkit.CookieManager
 import android.webkit.WebView
 import com.iltonnet.botskins.data.AppSettings
+import com.iltonnet.botskins.data.ErrorLogStore
 import com.iltonnet.botskins.data.LocalStore
 import com.iltonnet.botskins.data.SiteId
 import com.iltonnet.botskins.data.SkinReward
-import com.iltonnet.botskins.data.TelegramClient
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.suspendCancellableCoroutine
@@ -22,7 +22,7 @@ data class RunSummary(
 
 class WebViewAutomationEngine(
     private val store: LocalStore,
-    private val telegram: TelegramClient
+    private val errorLogs: ErrorLogStore
 ) {
 
     private suspend fun loadUrl(webView: WebView, url: String, waitMs: Long = 5000L) {
@@ -155,11 +155,6 @@ class WebViewAutomationEngine(
 
         CookieManager.getInstance().flush()
 
-        if (collected.isNotEmpty()) {
-            onLog("Enviando relatório com ${collected.size} skin(s) para o Telegram...")
-            telegram.sendCollectionReport(settings, collected, statuses)
-        }
-
         onLog("Rodada finalizada! (${collected.size} coletada(s))")
         return RunSummary(collected, statuses)
     }
@@ -241,7 +236,7 @@ class WebViewAutomationEngine(
         if (listOf("just a moment", "attention required", "cloudflare", "um momento").any { title.lowercase().contains(it) }) {
             val msg = "Cloudflare visível ($title). Complete a verificação na tela se necessário."
             onLog("⛔ [${site.displayName}] $msg")
-            telegram.sendError(settings, site.displayName, msg)
+            errorLogs.addLog(site.displayName, msg)
             return null
         }
 
@@ -249,7 +244,7 @@ class WebViewAutomationEngine(
         if (!cookies.contains("token=")) {
             val msg = "Usuário não autenticado no CSGO-SKINS (faça login na aba Login)."
             onLog("⚠️ [${site.displayName}] $msg")
-            telegram.sendError(settings, site.displayName, msg)
+            errorLogs.addLog(site.displayName, msg)
             return null
         }
 
@@ -347,9 +342,9 @@ class WebViewAutomationEngine(
         }
 
         if (rewardJson == null) {
-            val msg = "Item sorteado não apareceu em 30s (verifique se apareceu Turnstile na tela)."
+            val msg = "Item sorteado não apareceu em 35s (verifique se apareceu Turnstile na tela)."
             onLog("⚠️ [${site.displayName}] $msg")
-            telegram.sendError(settings, site.displayName, msg)
+            errorLogs.addLog(site.displayName, msg)
             return null
         }
 
