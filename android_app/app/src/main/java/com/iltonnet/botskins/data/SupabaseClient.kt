@@ -119,7 +119,7 @@ class SupabaseClient(context: Context) {
                 val userObj = json.optJSONObject("user") ?: json
                 val userId = userObj.optString("id", "")
                 if (accessToken.isBlank() || userId.isBlank()) {
-                    return@withContext AuthResult.Error("Conta criada! Confirme seu e-mail (ou desative 'Confirm email' no Supabase) e faça login.")
+                    return@withContext AuthResult.Error("📧 Conta criada! Abra seu e-mail, clique no link de confirmação e depois faça login.")
                 }
                 val session = loadProfileAndSave(userId, email.trim(), displayName.trim(), accessToken, refreshToken)
                 AuthResult.Success(session)

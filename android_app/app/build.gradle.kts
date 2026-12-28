@@ -12,8 +12,8 @@ android {
         applicationId = "com.iltonnet.botskins"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "2.0.0"
+        versionCode = 9
+        versionName = "2.0.1"
 
         val supabaseUrl = (System.getenv("SUPABASE_URL") ?: "").replace("\"", "")
         val supabaseAnonKey = (System.getenv("SUPABASE_ANON_KEY") ?: "").replace("\"", "")

@@ -59,6 +59,7 @@ create trigger on_auth_user_created
 create or replace function public.protect_profile_admin_fields()
 returns trigger
 language plpgsql
+set search_path = ''
 as $$
 begin
     if auth.role() = 'authenticated' then
@@ -69,6 +70,12 @@ begin
     return new;
 end;
 $$;
+
+revoke execute on function public.handle_new_user() from public, anon, authenticated;
+revoke execute on function public.protect_profile_admin_fields() from public, anon, authenticated;
+
+create index if not exists idx_bug_reports_user_id on public.bug_reports (user_id);
+create index if not exists idx_bug_reports_created_at on public.bug_reports (created_at desc);
 
 drop trigger if exists trg_protect_profile_admin_fields on public.profiles;
 create trigger trg_protect_profile_admin_fields
