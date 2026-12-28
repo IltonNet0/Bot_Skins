@@ -279,20 +279,28 @@ class WebViewAutomationEngine(
 
         onLog("🎰 [${site.displayName}] Abrindo caixa... aguardando resultado...")
 
-        // Aguarda até 30s o item sorteado aparecer na roleta
+        // Aguarda até 35s a roleta terminar (.ContainerTape--list-ended) e o botão de venda/valor aparecer
         var rewardJson: JSONObject? = null
-        for (i in 0 until 30) {
+        for (i in 0 until 35) {
             delay(1000L)
             val raw = unquoteJs(
                 evalJs(
                     webView,
                     """
                     (function() {
-                        const won = document.querySelector('.ContainerTape_item.item--featured.item--won')
-                            || document.querySelector('.ContainerTape_item.item--won');
+                        const ended = document.querySelector('.ContainerTape--list-ended');
+                        if (!ended) return '';
+                        const won = ended.querySelector('.ContainerTape_item.item--featured.item--won')
+                            || ended.querySelector('.ContainerTape_item.item--won');
                         if (!won) return '';
                         const nameDiv = won.querySelector('.item_name');
                         if (!nameDiv) return '';
+
+                        const valBtn = Array.from(document.querySelectorAll('main button'))
+                            .find(b => /(R\$|US\$|\$)\s*\d/.test(b.innerText || ''));
+                        // Aguarda o botão de valor renderizar após o fim da animação (até i >= 12)
+                        if (!valBtn && $i < 12) return '';
+
                         const texts = [];
                         for (const node of nameDiv.childNodes) {
                             if (node.nodeType === 3 && node.textContent.trim()) {
@@ -300,14 +308,28 @@ class WebViewAutomationEngine(
                             }
                         }
                         const skinSpan = nameDiv.querySelector('span');
-                        const img = won.querySelector('img');
-                        const valBtn = Array.from(document.querySelectorAll('main button'))
-                            .find(b => /R\$|\$/.test(b.innerText || ''));
+                        const fullWonText = (won.innerText || '').replace(/\s+/g, ' ');
+                        const wearMatch = fullWonText.match(/Factory New|Minimal Wear|Field-Tested|Well-Worn|Battle-Scarred/i);
+                        const rarityVal = (texts[1] && texts[1].trim())
+                            || (wearMatch ? wearMatch[0] : 'Rarity not defined');
+
+                        let imageUrl = '';
+                        const imgs = Array.from(won.querySelectorAll('img'));
+                        for (const img of imgs) {
+                            const cand = img.currentSrc || img.getAttribute('data-src') || img.getAttribute('src') || '';
+                            if (cand && !cand.startsWith('data:')) {
+                                try {
+                                    imageUrl = new URL(cand, window.location.origin).href;
+                                    break;
+                                } catch (e) {}
+                            }
+                        }
+
                         return JSON.stringify({
                             gun: texts[0] || 'Not found',
-                            rarity: texts[1] || 'Rarity not defined',
+                            rarity: rarityVal,
                             skin: skinSpan ? skinSpan.innerText.trim() : '',
-                            image: img ? img.src : '',
+                            image: imageUrl,
                             valueRaw: valBtn ? valBtn.innerText.trim() : ''
                         });
                     })();
