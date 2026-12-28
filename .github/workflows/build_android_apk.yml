@@ -1,4 +1,5 @@
 name: Build Android APK (Bot Skins)
+# Compila APK assinado (Release) e publica automaticamente no GitHub Releases
 
 on:
   push:
