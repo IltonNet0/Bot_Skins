@@ -176,35 +176,86 @@ fun BotSkinsApp(
         }
     }
 
-    // Pop-up automático se houver versão mais nova no GitHub Releases
+    // Pop-up automático se houver versão mais nova no GitHub Releases (download + instalação direto no app)
+    var isDownloadingUpdate by remember { mutableStateOf(false) }
+    var downloadProgress by remember { mutableIntStateOf(0) }
+    var updateStatusMsg by remember { mutableStateOf("") }
+    var downloadedApkFile by remember { mutableStateOf<java.io.File?>(null) }
+
     availableUpdate?.let { update ->
         AlertDialog(
-            onDismissRequest = { availableUpdate = null },
+            onDismissRequest = { if (!isDownloadingUpdate) availableUpdate = null },
             title = { Text("🚀 Nova atualização (${update.latestVersion})") },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                     Text(update.releaseNotes, fontSize = 13.sp)
-                    Text(
-                        "Seus logins, histórico e configurações do Telegram serão mantidos.",
-                        fontSize = 12.sp,
-                        color = Color(0xFF8B949E)
-                    )
+                    if (isDownloadingUpdate) {
+                        Text("Baixando atualização... $downloadProgress%", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        LinearProgressIndicator(
+                            progress = { downloadProgress / 100f },
+                            modifier = Modifier.fillMaxWidth()
+                        )
+                    } else if (updateStatusMsg.isNotBlank()) {
+                        Text(updateStatusMsg, fontSize = 12.sp, color = MaterialTheme.colorScheme.primary)
+                    } else {
+                        Text(
+                            "O download e a instalação acontecem direto por aqui, mantendo seus logins, histórico e Telegram.",
+                            fontSize = 12.sp,
+                            color = Color(0xFF8B949E)
+                        )
+                    }
                 }
             },
             confirmButton = {
                 Button(
+                    enabled = !isDownloadingUpdate,
                     onClick = {
-                        availableUpdate = null
-                        val intent = Intent(Intent.ACTION_VIEW, Uri.parse(update.downloadUrl))
-                        context.startActivity(intent)
+                        val existingFile = downloadedApkFile
+                        if (existingFile != null && existingFile.exists()) {
+                            val launched = updateChecker.installApk(context, existingFile)
+                            if (launched) {
+                                availableUpdate = null
+                            } else {
+                                updateStatusMsg = "Ative 'Permitir desta fonte' e toque novamente em Instalar."
+                            }
+                            return@Button
+                        }
+                        isDownloadingUpdate = true
+                        downloadProgress = 0
+                        updateStatusMsg = ""
+                        scope.launch {
+                            val file = updateChecker.downloadApk(context, update.downloadUrl) { pct ->
+                                downloadProgress = pct
+                            }
+                            isDownloadingUpdate = false
+                            if (file != null) {
+                                downloadedApkFile = file
+                                val launched = updateChecker.installApk(context, file)
+                                if (launched) {
+                                    availableUpdate = null
+                                } else {
+                                    updateStatusMsg = "Ative 'Permitir desta fonte' na tela que abriu e volte aqui para tocar em Instalar."
+                                }
+                            } else {
+                                updateStatusMsg = "❌ Falha ao baixar atualização. Tente novamente."
+                            }
+                        }
                     }
                 ) {
-                    Text("Atualizar agora")
+                    Text(
+                        when {
+                            isDownloadingUpdate -> "Baixando..."
+                            downloadedApkFile != null -> "Instalar agora"
+                            else -> "Atualizar agora"
+                        }
+                    )
                 }
             },
             dismissButton = {
-                TextButton(onClick = { availableUpdate = null }) {
-                    Text("Agora não")
+                if (!isDownloadingUpdate) {
+                    TextButton(onClick = { availableUpdate = null }) {
+                        Text("Agora não")
+                    }
                 }
             }
         )
