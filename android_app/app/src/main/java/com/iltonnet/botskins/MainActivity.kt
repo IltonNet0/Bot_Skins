@@ -327,6 +327,29 @@ fun BotSkinsApp(
         }
     }
 
+    fun startSyncCooldowns() {
+        if (isCollecting) return
+        isCollecting = true
+        liveLogs.clear()
+        liveLogs.add("🔄 Verificando tempo real restante nos sites...")
+        scope.launch {
+            try {
+                engine.syncCooldowns(sharedWebView, settings) { msg ->
+                    liveLogs.add(msg)
+                }
+                ticker++
+                if (settings.enableReminder24h) {
+                    val delayMs = store.getNextAvailableDelayMs(settings)
+                    ReminderWorker.scheduleNext(context, delayMs)
+                }
+            } catch (e: Exception) {
+                liveLogs.add("❌ Erro ao sincronizar: ${e.message}")
+            } finally {
+                isCollecting = false
+            }
+        }
+    }
+
     fun startCollection() {
         if (isCollecting) return
         isCollecting = true
@@ -490,6 +513,7 @@ fun BotSkinsApp(
                     liveLogs = liveLogs,
                     webView = sharedWebView,
                     onStartCollect = { startCollection() },
+                    onSyncCooldowns = { startSyncCooldowns() },
                     onToggleSite = { site, enabled ->
                         settings = when (site) {
                             SiteId.CSGOSKINS_DAILY -> settings.copy(enableDailyCase = enabled)
@@ -552,6 +576,7 @@ private fun DashboardScreen(
     liveLogs: List<String>,
     webView: WebView,
     onStartCollect: () -> Unit,
+    onSyncCooldowns: () -> Unit,
     onToggleSite: (SiteId, Boolean) -> Unit,
     onResetCooldown: (SiteId) -> Unit
 ) {
@@ -688,13 +713,28 @@ private fun DashboardScreen(
         }
 
         item {
-            Text(
-                text = "Caixas configuradas (24h)",
-                fontWeight = FontWeight.SemiBold,
-                fontSize = 15.sp,
-                color = Texto,
-                modifier = Modifier.padding(top = 4.dp)
-            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(top = 4.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Caixas configuradas (24h)",
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 15.sp,
+                    color = Texto
+                )
+                TextButton(
+                    onClick = onSyncCooldowns,
+                    enabled = !isCollecting
+                ) {
+                    Icon(Icons.Default.Refresh, contentDescription = null, tint = Ambar, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Sincronizar", fontSize = 12.sp, color = Ambar)
+                }
+            }
         }
 
         items(SiteId.entries) { site ->

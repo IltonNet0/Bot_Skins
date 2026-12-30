@@ -12,6 +12,7 @@ class LocalStore(context: Context) {
         private const val KEY_REWARDS = "rewards_json"
         private const val KEY_SETTINGS = "settings_json"
         private const val PREFIX_COOLDOWN = "last_collect_"
+        private const val PREFIX_NEXT_AVAILABLE = "next_available_"
         const val COOLDOWN_MS = 24L * 60L * 60L * 1000L
     }
 
@@ -52,18 +53,39 @@ class LocalStore(context: Context) {
         prefs.getLong(PREFIX_COOLDOWN + site.key, 0L)
 
     fun setLastCollectionMs(site: SiteId, timestampMs: Long = System.currentTimeMillis()) {
-        prefs.edit().putLong(PREFIX_COOLDOWN + site.key, timestampMs).apply()
+        prefs.edit()
+            .putLong(PREFIX_COOLDOWN + site.key, timestampMs)
+            .putLong(PREFIX_NEXT_AVAILABLE + site.key, timestampMs + COOLDOWN_MS)
+            .apply()
+    }
+
+    fun setNextAvailableAt(site: SiteId, nextAvailableMs: Long) {
+        prefs.edit().putLong(PREFIX_NEXT_AVAILABLE + site.key, nextAvailableMs).apply()
+    }
+
+    fun setRemainingCooldownMs(site: SiteId, remainingMs: Long, nowMs: Long = System.currentTimeMillis()) {
+        if (remainingMs <= 0L) {
+            resetCooldown(site)
+        } else {
+            setNextAvailableAt(site, nowMs + remainingMs)
+        }
     }
 
     fun resetCooldown(site: SiteId) {
-        prefs.edit().remove(PREFIX_COOLDOWN + site.key).apply()
+        prefs.edit()
+            .remove(PREFIX_COOLDOWN + site.key)
+            .remove(PREFIX_NEXT_AVAILABLE + site.key)
+            .apply()
     }
 
     fun getRemainingCooldownMs(site: SiteId, nowMs: Long = System.currentTimeMillis()): Long {
+        val nextExact = prefs.getLong(PREFIX_NEXT_AVAILABLE + site.key, 0L)
+        if (nextExact > 0L) {
+            return (nextExact - nowMs).coerceAtLeast(0L)
+        }
         val last = getLastCollectionMs(site)
         if (last <= 0L) return 0L
-        val next = last + COOLDOWN_MS
-        return (next - nowMs).coerceAtLeast(0L)
+        return ((last + COOLDOWN_MS) - nowMs).coerceAtLeast(0L)
     }
 
     fun canCollectNow(site: SiteId): Boolean = getRemainingCooldownMs(site) == 0L

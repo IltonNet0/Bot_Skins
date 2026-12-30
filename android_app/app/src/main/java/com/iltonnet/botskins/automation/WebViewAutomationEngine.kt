@@ -75,6 +75,119 @@ class WebViewAutomationEngine(
         return numeric?.let { String.format(Locale.US, "$%.2f", it) } ?: "N/A"
     }
 
+    private fun parseCountdownMsFromText(rawText: String): Long? {
+        val text = rawText.replace(Regex("""\s+"""), " ").trim()
+        if (text.isBlank()) return null
+
+        // Formato HH:MM:SS (ex: 08:14:22 ou 08 : 14 : 22)
+        val hms = Regex("""\b(\d{1,2})\s*:\s*(\d{2})\s*:\s*(\d{2})\b""").find(text)
+        if (hms != null) {
+            val h = hms.groupValues[1].toLongOrNull() ?: 0L
+            val m = hms.groupValues[2].toLongOrNull() ?: 0L
+            val s = hms.groupValues[3].toLongOrNull() ?: 0L
+            if (h in 0..48 && m in 0..59 && s in 0..59) {
+                val totalMs = ((h * 3600L) + (m * 60L) + s) * 1000L
+                if (totalMs > 0L) return totalMs
+            }
+        }
+
+        // Formato "8h 14m 22s" ou "8h 14m"
+        val hm = Regex("""\b(\d{1,2})\s*h(?:oras?)?\s*(\d{1,2})\s*m(?:in(?:utos?)?)?(?:\s*(\d{1,2})\s*s)?\b""", RegexOption.IGNORE_CASE).find(text)
+        if (hm != null) {
+            val h = hm.groupValues[1].toLongOrNull() ?: 0L
+            val m = hm.groupValues[2].toLongOrNull() ?: 0L
+            val s = hm.groupValues[3].toLongOrNull() ?: 0L
+            val totalMs = ((h * 3600L) + (m * 60L) + s) * 1000L
+            if (totalMs > 0L) return totalMs
+        }
+
+        return null
+    }
+
+    private fun formatRemainingShort(ms: Long): String {
+        val totalMin = (ms / 60_000L).coerceAtLeast(1L)
+        val h = totalMin / 60L
+        val m = totalMin % 60L
+        return String.format(Locale.US, "%02dh%02dm", h, m)
+    }
+
+    private suspend fun detectCooldownOnPage(webView: WebView): Long? {
+        val rawText = unquoteJs(
+            evalJs(
+                webView,
+                """
+                (function() {
+                    const main = document.querySelector('main') || document.body;
+                    if (!main) return '';
+                    // Prioriza blocos de controle/timer dentro do main
+                    const candidates = Array.from(main.querySelectorAll('button, [class*="timer"], [class*="Timer"], [class*="countdown"], [class*="Countdown"], [class*="cooldown"], [class*="Cooldown"], section'));
+                    for (const el of candidates) {
+                        const t = (el.innerText || '').trim();
+                        if (/\b\d{1,2}\s*:\s*\d{2}\s*:\s*\d{2}\b/.test(t) || /\b\d{1,2}\s*h\s*\d{1,2}\s*m\b/i.test(t)) {
+                            return t.slice(0, 300);
+                        }
+                    }
+                    return (main.innerText || '').slice(0, 1500);
+                })();
+                """.trimIndent()
+            )
+        )
+        return parseCountdownMsFromText(rawText)
+    }
+
+    suspend fun syncCooldowns(
+        webView: WebView,
+        settings: AppSettings,
+        onLog: (String) -> Unit
+    ) {
+        for (site in SiteId.entries) {
+            if (!settings.isSiteEnabled(site)) continue
+            onLog("🔄 Sincronizando tempo de ${site.displayName}...")
+            when (site) {
+                SiteId.CSGOSKINS_DAILY, SiteId.CSGOSKINS_CS2 -> {
+                    loadUrl(webView, site.url, waitMs = 5000L)
+                    val rem = detectCooldownOnPage(webView)
+                    if (rem != null) {
+                        store.setRemainingCooldownMs(site, rem)
+                        onLog("⏳ [${site.displayName}] Faltam ${formatRemainingShort(rem)} (sincronizado do site).")
+                    } else {
+                        val hasOpenBtn = unquoteJs(
+                            evalJs(
+                                webView,
+                                "(Array.from(document.querySelectorAll('main button')).some(b => /abrir caixa|open case/i.test((b.innerText || '').trim()) && !b.disabled)) ? 'READY' : 'UNKNOWN'"
+                            )
+                        )
+                        if (hasOpenBtn == "READY") {
+                            store.resetCooldown(site)
+                            onLog("🟢 [${site.displayName}] Pronta para coletar agora!")
+                        } else {
+                            onLog("ℹ️ [${site.displayName}] Não foi possível ler o cronômetro (verifique o login).")
+                        }
+                    }
+                }
+                SiteId.SKINCLUB_LVL3 -> {
+                    loadUrl(webView, site.url, waitMs = 5000L)
+                    val rem = detectCooldownOnPage(webView)
+                    if (rem != null) {
+                        store.setRemainingCooldownMs(site, rem)
+                        onLog("⏳ [${site.displayName}] Faltam ${formatRemainingShort(rem)} (sincronizado).")
+                    } else {
+                        onLog("ℹ️ [${site.displayName}] Sem cronômetro ativo na página.")
+                    }
+                }
+                SiteId.KEYDROP_LVL0 -> {
+                    loadUrl(webView, site.url, waitMs = 5000L)
+                    val rem = detectCooldownOnPage(webView)
+                    if (rem != null) {
+                        store.setRemainingCooldownMs(site, rem)
+                        onLog("⏳ [${site.displayName}] Faltam ${formatRemainingShort(rem)} (sincronizado).")
+                    }
+                }
+            }
+        }
+        onLog("✅ Sincronização concluída!")
+    }
+
     suspend fun runAll(
         webView: WebView,
         settings: AppSettings,
@@ -248,6 +361,9 @@ class WebViewAutomationEngine(
             return null
         }
 
+        // 1. Primeiro verifica se o site já está exibindo contagem regressiva de cooldown
+        val siteCooldownMs = detectCooldownOnPage(webView)
+
         // Procura e clica no botão Abrir caixa / Open case (case-insensitive)
         val clickResult = unquoteJs(
             evalJs(
@@ -267,8 +383,13 @@ class WebViewAutomationEngine(
         )
 
         if (clickResult != "CLICKED") {
-            val msg = "Botão 'Abrir caixa' indisponível ($clickResult) — pode estar em cooldown."
-            onLog("ℹ️ [${site.displayName}] $msg")
+            if (siteCooldownMs != null) {
+                store.setRemainingCooldownMs(site, siteCooldownMs)
+                onLog("⏳ [${site.displayName}] Ainda em cooldown no site: faltam ${formatRemainingShort(siteCooldownMs)} (sincronizado!).")
+            } else {
+                val msg = "Botão 'Abrir caixa' indisponível ($clickResult) — pode estar em cooldown."
+                onLog("ℹ️ [${site.displayName}] $msg")
+            }
             return null
         }
 
@@ -443,7 +564,13 @@ class WebViewAutomationEngine(
             )
         )
         if (clicked != "CLICKED") {
-            onLog("ℹ️ [Skin.Club] Botão 'Abrir' não disponível.")
+            val rem = detectCooldownOnPage(webView)
+            if (rem != null) {
+                store.setRemainingCooldownMs(SiteId.SKINCLUB_LVL3, rem)
+                onLog("⏳ [Skin.Club] Ainda em cooldown no site: faltam ${formatRemainingShort(rem)} (sincronizado!).")
+            } else {
+                onLog("ℹ️ [Skin.Club] Botão 'Abrir' não disponível.")
+            }
             return null
         }
 
@@ -552,7 +679,15 @@ class WebViewAutomationEngine(
             return null
         }
         if (lvl0 == null || !lvl0.optBoolean("isAvailable", false)) {
-            onLog("ℹ️ [Key-Drop] Caixa em cooldown.")
+            val serverTime = root.optLong("serverTime", 0L)
+            val resetAt = root.optLong("resetAt", 0L)
+            val remFromApi = if (serverTime > 0L && resetAt > serverTime) (resetAt - serverTime) else detectCooldownOnPage(webView)
+            if (remFromApi != null && remFromApi > 0L) {
+                store.setRemainingCooldownMs(SiteId.KEYDROP_LVL0, remFromApi)
+                onLog("⏳ [Key-Drop] Em cooldown no site: faltam ${formatRemainingShort(remFromApi)} (sincronizado!).")
+            } else {
+                onLog("ℹ️ [Key-Drop] Caixa em cooldown.")
+            }
             return null
         }
 
