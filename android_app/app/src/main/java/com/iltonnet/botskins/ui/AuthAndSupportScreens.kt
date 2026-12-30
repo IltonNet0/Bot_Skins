@@ -69,6 +69,7 @@ fun AuthScreen(
     var password by remember { mutableStateOf("") }
     var isLoading by remember { mutableStateOf(false) }
     var errorMsg by remember { mutableStateOf("") }
+    var successInfo by remember { mutableStateOf("") }
 
     Box(
         modifier = Modifier
@@ -131,6 +132,22 @@ fun AuthScreen(
                     modifier = Modifier.fillMaxWidth()
                 )
 
+                if (successInfo.isNotBlank()) {
+                    Card(
+                        colors = CardDefaults.cardColors(containerColor = Fundo),
+                        border = BorderStroke(1.dp, Pronto.copy(alpha = 0.6f)),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = successInfo,
+                            fontSize = 12.sp,
+                            color = Pronto,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                }
+
                 if (errorMsg.isNotBlank()) {
                     Text(errorMsg, fontSize = 12.sp, color = Color(0xFFEB4B4B), textAlign = TextAlign.Center)
                 }
@@ -140,6 +157,7 @@ fun AuthScreen(
                     onClick = {
                         isLoading = true
                         errorMsg = ""
+                        successInfo = ""
                         scope.launch {
                             val res = if (isSignUp) {
                                 supabase.signUp(email, password, displayName)
@@ -149,6 +167,14 @@ fun AuthScreen(
                             isLoading = false
                             when (res) {
                                 is AuthResult.Success -> onAuthenticated(res.session)
+                                is AuthResult.SignUpPendingEmail -> {
+                                    isSignUp = false
+                                    password = ""
+                                    successInfo = "✅ Conta criada para ${res.email}!\n\n" +
+                                        "1. Abra seu e-mail (confira o spam) e clique no link de confirmação.\n" +
+                                        "2. Depois faça login aqui com sua senha.\n" +
+                                        "3. Após o login, aguarde a liberação do administrador."
+                                }
                                 is AuthResult.Error -> errorMsg = res.message
                             }
                         }
@@ -175,6 +201,7 @@ fun AuthScreen(
                     onClick = {
                         isSignUp = !isSignUp
                         errorMsg = ""
+                        successInfo = ""
                     }
                 ) {
                     Text(
@@ -227,8 +254,31 @@ fun PendingApprovalScreen(
                     textAlign = TextAlign.Center
                 )
                 Text(
-                    text = "Sua conta (${session.email}) foi registrada! Assim que o administrador liberar seu acesso, toque em 'Verificar liberação'.",
+                    text = session.email,
                     fontSize = 13.sp,
+                    color = Ambar,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center
+                )
+
+                Card(
+                    colors = CardDefaults.cardColors(containerColor = Fundo),
+                    border = BorderStroke(1.dp, Contorno),
+                    shape = RoundedCornerShape(12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Text("✅ 1. E-mail confirmado e login realizado", fontSize = 13.sp, color = Pronto, fontWeight = FontWeight.Medium)
+                        Text("⏳ 2. Aguardando liberação do administrador", fontSize = 13.sp, color = Ambar, fontWeight = FontWeight.Medium)
+                    }
+                }
+
+                Text(
+                    text = "Assim que o administrador aprovar sua conta, toque no botão abaixo para entrar no aplicativo.",
+                    fontSize = 12.sp,
                     color = TextoFraco,
                     textAlign = TextAlign.Center
                 )
@@ -252,6 +302,7 @@ fun PendingApprovalScreen(
                                         statusMsg = "Ainda aguardando aprovação do administrador."
                                     }
                                 }
+                                is AuthResult.SignUpPendingEmail -> statusMsg = "Confirme seu e-mail primeiro."
                                 is AuthResult.Error -> statusMsg = res.message
                             }
                         }
@@ -266,7 +317,7 @@ fun PendingApprovalScreen(
                         Spacer(Modifier.width(8.dp))
                         Text("Verificando...")
                     } else {
-                        Text("Verificar liberação", fontWeight = FontWeight.Bold)
+                        Text("Verificar se já fui liberado", fontWeight = FontWeight.Bold)
                     }
                 }
 

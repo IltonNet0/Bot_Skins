@@ -82,7 +82,12 @@ create trigger trg_protect_profile_admin_fields
     before update on public.profiles
     for each row execute procedure public.protect_profile_admin_fields();
 
--- 5. Row Level Security (RLS)
+-- 5. Permissoes e Row Level Security (RLS)
+grant usage on schema public to authenticated;
+grant select, update on public.profiles to authenticated;
+grant select, insert, update on public.bug_reports to authenticated;
+grant usage, select on all sequences in schema public to authenticated;
+
 alter table public.profiles enable row level security;
 alter table public.bug_reports enable row level security;
 

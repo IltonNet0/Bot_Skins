@@ -56,6 +56,7 @@ data class AdminBugReportItem(
 
 sealed class AuthResult {
     data class Success(val session: UserSession) : AuthResult()
+    data class SignUpPendingEmail(val email: String) : AuthResult()
     data class Error(val message: String) : AuthResult()
 }
 
@@ -140,15 +141,29 @@ class SupabaseClient(context: Context) {
                 val text = res.body?.string() ?: "{}"
                 val json = try { JSONObject(text) } catch (_: Exception) { JSONObject() }
                 if (!res.isSuccessful) {
-                    val msg = json.optString("msg", json.optString("error_description", "Falha ao criar conta (${res.code})."))
-                    return@withContext AuthResult.Error(msg)
+                    val rawMsg = json.optString("msg", json.optString("error_description", "Falha ao criar conta (${res.code})."))
+                    val friendly = when {
+                        rawMsg.contains("already registered", ignoreCase = true) ->
+                            "Este e-mail já está cadastrado. Tente fazer login."
+                        rawMsg.contains("rate limit", ignoreCase = true) ->
+                            "Muitas tentativas seguidas. Aguarde alguns minutos e tente novamente."
+                        rawMsg.contains("password", ignoreCase = true) ->
+                            "A senha precisa ter pelo menos 6 caracteres."
+                        else -> rawMsg
+                    }
+                    return@withContext AuthResult.Error(friendly)
                 }
                 val accessToken = json.optString("access_token", "")
                 val refreshToken = json.optString("refresh_token", "")
                 val userObj = json.optJSONObject("user") ?: json
                 val userId = userObj.optString("id", "")
                 if (accessToken.isBlank() || userId.isBlank()) {
-                    return@withContext AuthResult.Error("📧 Conta criada! Abra seu e-mail, clique no link de confirmação e depois faça login.")
+                    return@withContext AuthResult.SignUpPendingEmail(email.trim())
+                }
+                // Mesmo se o servidor retornar sessao direta, se confirmacao estiver ativa exige login apos confirmar
+                val confirmedAt = userObj.optString("email_confirmed_at", "")
+                if (confirmedAt.isBlank() || confirmedAt == "null") {
+                    return@withContext AuthResult.SignUpPendingEmail(email.trim())
                 }
                 val session = loadProfileAndSave(userId, email.trim(), displayName.trim(), accessToken, refreshToken)
                 AuthResult.Success(session)
@@ -176,8 +191,15 @@ class SupabaseClient(context: Context) {
                 val text = res.body?.string() ?: "{}"
                 val json = try { JSONObject(text) } catch (_: Exception) { JSONObject() }
                 if (!res.isSuccessful) {
-                    val msg = json.optString("error_description", json.optString("msg", "E-mail ou senha inválidos."))
-                    return@withContext AuthResult.Error(msg)
+                    val rawMsg = json.optString("error_description", json.optString("msg", "E-mail ou senha inválidos."))
+                    val friendly = when {
+                        rawMsg.contains("email not confirmed", ignoreCase = true) ->
+                            "📧 E-mail ainda não confirmado. Abra sua caixa de entrada (ou spam), clique no link de confirmação e tente entrar novamente."
+                        rawMsg.contains("invalid login credentials", ignoreCase = true) ->
+                            "E-mail ou senha incorretos. Confira seus dados e tente novamente."
+                        else -> rawMsg
+                    }
+                    return@withContext AuthResult.Error(friendly)
                 }
                 val accessToken = json.optString("access_token", "")
                 val refreshToken = json.optString("refresh_token", "")
